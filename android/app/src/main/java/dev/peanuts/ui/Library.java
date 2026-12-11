@@ -463,7 +463,9 @@ public final class Library {
         if (a != null) {
             if (ConsoleMode.on(a)) {
                 header.removeAllViews();
-                header.addView(ConsoleMode.topStatusBar(a, () -> ConsoleMode.toggle(a)), PUi.fill());
+                LinearLayout top = ConsoleMode.topStatusBar(a, () -> ConsoleMode.toggle(a));
+                ConsoleEntrance.mark(top, ConsoleEntrance.Part.TOP);
+                header.addView(top, PUi.fill());
             } else {
                 for (int i = header.getChildCount() - 1; i >= 0; i--) {
                     if (header.getChildAt(i) instanceof LinearLayout) {
@@ -1430,12 +1432,14 @@ public final class Library {
         boolean[] chipsOn = HomeFilters.chips(building, ready, toBuild, noProfile);   // no "Build needed 0", and no "All 12" beside "Ready 12"
         stateCounts = new int[] {ready, toBuild, noProfile};
         filter = HomeFilters.shown(filter, chipsOn);   // a chosen filter whose last game left it goes back to All, as Building does
+        if (view == HomeViews.CONSOLE) filter = ALL;   // Console Home has no tabs, as a console's home: every game in one row
         Collections.sort(bl, (x, y) -> Integer.compare(buildRank(x), buildRank(y)));   // upstream's Prepare first, like its card, then the build, the queue in its order, what stopped
         playTimes = dev.peanuts.launch.PlayTime.all(a);   // once per render: Sort by play time and the bottom screen's card of a focused cover
         noteAdded(rows);
-        String sort = PeanutsPrefs.librarySort(a);
+        boolean consoleOrder = view == HomeViews.CONSOLE;   // Console Home, as a console's home: the game played last first, every state in one row
+        String sort = consoleOrder ? LibrarySort.LAST : PeanutsPrefs.librarySort(a);
         Comparator<Row> order = LibrarySort.order(sort, Row::name, Row::used, this::added, this::playMs);
-        List<Row> allRows = LibrarySort.all(bl, rd, bd, np, order, PeanutsPrefs.librarySortGrouped(a));   // sorts rd, bd and np too
+        List<Row> allRows = LibrarySort.all(bl, rd, bd, np, order, !consoleOrder && PeanutsPrefs.librarySortGrouped(a));   // sorts rd, bd and np too
         List<Row> show = new ArrayList<>();   // the cover grid: one grid, the filters are the sections (the Building filter shows the full cards instead)
         switch (filter) {
             case BUILDING: break;
@@ -1512,8 +1516,10 @@ public final class Library {
             if (chipRow.getChildCount() > 0) hlp.leftMargin = PUi.dp(a, 8);
             chipRow.addView(hideB, hlp);
         }
+        boolean consoleHome = view == HomeViews.CONSOLE;
+        if (consoleHome) chipRow.removeAllViews();   // Console Home follows a console's home: no tabs and no Continue over the games (the game played last is first in the row)
         if (chipRow.getChildCount() == 0) { HomeDock dk = HomeDock.of(frame()); if (dk != null) dk.pinTabs(null, null); }
-        Row last = filter == ALL && find.isEmpty() ? lastPlayed(rows) : null;   // Continue: the game played last
+        Row last = filter == ALL && find.isEmpty() && !consoleHome ? lastPlayed(rows) : null;   // Continue: the game played last
         View goOn = last != null && !docked() ? continuePill(last) : null;
         if (goOn != null && chipRow.getChildCount() == 0) {   // no tabs: Continue alone, at the end of their line
             LinearLayout line = PUi.row(a);
@@ -2667,9 +2673,9 @@ public final class Library {
         if (show.isEmpty()) return;
         boolean carousel = view == HomeViews.CAROUSEL, console = view == HomeViews.CONSOLE, upright = heightDp() > widthDp(), beside = !upright && !carousel && !console;   // Row on a wide screen: the name over the small covers
         boolean cm = console && ConsoleMode.on(a);
-        int content = cm ? widthDp() - (widthDp() >= 900 ? 72 : 40) : Math.min(widthDp(), 900) - 40;
+        int content = cm ? widthDp() - 2 * Math.max(16, Math.round(widthDp() * 0.025f)) : Math.min(widthDp(), 900) - 40;
         int big = HomeViews.bigCover(view, content, heightDp(), upright, HomeViews.below(view, dual));
-        int consoleGap = 16;
+        int consoleGap = Math.max(16, Math.min(40, Math.round(heightDp() * 0.05f)));   // the games and the round buttons apart, as on the console (about a twentieth of the height)
         int small = Math.round(smallFor(PUi.dp(a, big), beside) / a.getResources().getDisplayMetrics().density);
         List<Cover> ks = new ArrayList<>();
         List<View> views = new ArrayList<>();
@@ -2705,17 +2711,20 @@ public final class Library {
         made[0] = sh;
         shelf = sh;
         sh.setId(View.generateViewId());
-        sh.set(views, at, PUi.dp(a, big), PUi.dp(a, small), PUi.dp(a, console ? 14 : carousel ? 16 : 14));
+        sh.set(views, at, PUi.dp(a, big), PUi.dp(a, small), PUi.dp(a, console ? 10 : carousel ? 16 : 14));   // Console: the console's tight seam between games
         chosenId = ids.get(at);
         sh.setFocusedByDefault(true);   // a controller's first focus on Home: the strip (homeHeader)
         if (firstCover == null) firstCover = sh;
         track(sh, "shelf", null);
         sh.setOnKeyListener((v, code, ev) -> {
-            if (ev.getAction() == KeyEvent.ACTION_DOWN && ev.getRepeatCount() == 0 && code == KeyEvent.KEYCODE_BUTTON_Y) {
+            if (ev.getAction() == KeyEvent.ACTION_DOWN && ev.getRepeatCount() == 0 && (code == KeyEvent.KEYCODE_BUTTON_Y || console && code == KeyEvent.KEYCODE_BUTTON_START)) {   // Console: + is Options, as its footer says
                 Haptics.play(v, Haptics.Word.HEAVY);
+                if (console) { sh.press(); flashKey(code == KeyEvent.KEYCODE_BUTTON_START ? "+" : "Y"); }   // the game gives as with A, and the footer's + answers
                 ks.get(sh.chosen()).second().run();
                 return true;
             }
+            if (console && ev.getAction() == KeyEvent.ACTION_DOWN && ev.getRepeatCount() == 0
+                    && (code == KeyEvent.KEYCODE_BUTTON_A || code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER)) flashKey("A");   // HomeShelf presses the game and opens it
             if (code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT) return false;   // HomeShelf.onKeyDown plays TICK / EDGE accurately for the strip
             return shoulders.onKey(v, code, ev);
         });
@@ -2730,8 +2739,17 @@ public final class Library {
         if (box.getChildCount() > 0) stl.topMargin = PUi.dp(a, 8);
         box.addView(stage, stl);
         if (console) {
+            for (int i = 0; i < box.getChildCount() - 1; i++) ConsoleEntrance.mark(box.getChildAt(i), ConsoleEntrance.Part.TABS);   // what stands above the stage: the tabs, Continue
+            ConsoleEntrance.mark(facts, ConsoleEntrance.Part.FACTS);
+            ConsoleEntrance.mark(sh, ConsoleEntrance.Part.SHELF);
             PUi.add(stage, facts, 0);
             PUi.add(stage, sh, 10);
+            View fv = facts;
+            sh.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {   // the title over the games starts where the first game does
+                int s = Math.round(sh.lead());
+                if (fv.getPaddingStart() != s) fv.post(() -> fv.setPaddingRelative(s, fv.getPaddingTop(), fv.getPaddingEnd(), fv.getPaddingBottom()));
+            });
+            sh.setOnPlace(() -> followTitle(sh));   // and stands over the chosen game, moving with the cursor and the row
             consoleActions = new ConsoleHome.ActionRow(a,
                     () -> findPressed(docked()),
                     () -> BuildsPage.open(a, null),
@@ -2742,6 +2760,7 @@ public final class Library {
             consoleActions.wireUp(sh.getId(), shoulders);
             sh.setNextFocusDownId(consoleActions.firstButton().getId());
             PUi.add(stage, consoleActions, consoleGap);
+            ConsoleEntrance.mark(consoleActions, ConsoleEntrance.Part.ACTIONS);
             factsKeys = null;
         } else if (beside) {
             FrameLayout f = new FrameLayout(a);
@@ -2767,10 +2786,11 @@ public final class Library {
             LinearLayout.LayoutParams klp = PUi.fill();
             klp.topMargin = PUi.dp(a, 8);
             box.addView(keyBar, klp);
+            if (console) ConsoleEntrance.mark(keyBar, ConsoleEntrance.Part.KEYS);
         }
         unclip(sh);
         fillFacts(ks.get(at));
-        int widest = console ? HomeViews.CONSOLE_COVER_DP
+        int widest = console ? big
                 : upright ? big : Math.round(content * (carousel ? 0.34f : 0.36f));
         fit(sh, view, beside, widest);
     }
@@ -2848,7 +2868,7 @@ public final class Library {
                 android.graphics.Insets i = in.getInsets(android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.displayCutout());
                 int w = a.getResources().getDisplayMetrics().widthPixels;
                 int screenW = a.getResources().getConfiguration().screenWidthDp;
-                int gutter = PUi.dp(a, screenW < 360 ? 16 : fullConsole && screenW >= 900 ? 36 : 20);
+                int gutter = PUi.dp(a, screenW < 360 ? 16 : fullConsole ? Math.max(16, Math.round(screenW * 0.025f)) : 20);   // Console: the top bar and the footer near the edges, as the console's
                 int side = fullConsole ? gutter : Math.max(gutter, (w - i.left - i.right - PUi.dp(a, 900)) / 2);
                 v.setPadding(side + i.left, i.top + PUi.dp(a, 8), side + i.right, i.bottom + PUi.dp(a, 24));
                 if (finalScrim != null && finalScrim.getLayoutParams() != null) {
@@ -2888,7 +2908,8 @@ public final class Library {
         h.setGravity(Gravity.CENTER_VERTICAL);
         h.setPadding(PUi.dp(a, 10), PUi.dp(a, 6), PUi.dp(a, 10), PUi.dp(a, 6));
         ImageView g = new ImageView(a);
-        g.setImageDrawable(BottomScreen.keyGlyph(a, key, 22));
+        boolean cm = view == HomeViews.CONSOLE;   // Console Home: the glyphs of every Console page's footer (a disc in the text colour), else the app's accent
+        Pads.follow(g, () -> g.setImageDrawable(cm ? new BottomPanel.KeyGlyph(a, key, PUi.col(a, R.color.bn_text), PUi.col(a, R.color.bn_bg), 22) : BottomScreen.keyGlyph(a, key, 22)));   // the glyph of the pad in use, again when one connects (Xbox, DualSense)
         h.addView(g, new LinearLayout.LayoutParams(PUi.dp(a, 22), PUi.dp(a, 22)));
         TextView t = PUi.text(a, word, 15, R.color.bn_text, 600);
         t.setMaxLines(compact ? 2 : 1);
@@ -2897,10 +2918,48 @@ public final class Library {
         tl.setMarginStart(PUi.dp(a, 8));
         h.addView(t, tl);
         h.setOnClickListener(v -> { Haptics.play(v, heavy ? Haptics.Word.HEAVY : Haptics.Word.CLICK); r.run(); });
+        h.setTag(KEY_TAG + key);
+        if (cm) h.setOnTouchListener((v, e) -> {   // Console: a finger sinks the hint while held, as every control
+            if (!Motion.on()) return false;
+            int act = e.getActionMasked();
+            if (act == android.view.MotionEvent.ACTION_DOWN) v.animate().scaleX(0.93f).scaleY(0.93f).setStartDelay(0).setDuration(60).setInterpolator(Motion.OUT).start();
+            else if (act == android.view.MotionEvent.ACTION_UP || act == android.view.MotionEvent.ACTION_CANCEL) v.animate().scaleX(1f).scaleY(1f).setStartDelay(0).setDuration(Motion.SNAP).setInterpolator(Motion.OUT).start();
+            return false;
+        });
         h.setFocusable(false);   // the strip has the controller: these are its keys
         h.setContentDescription(word);
         if (compact) h.setMinimumHeight(PUi.dp(a, 44));
         keyBar.addView(h, compact ? PUi.weight() : PUi.wrap());
+    }
+
+    private static final String KEY_TAG = "keyhint:";
+
+    /**
+     * Console: the footer's hint for a key a controller just pressed answers it: a quick dip and a light behind it that fades, so the press is seen where
+     * the footer names it
+     */
+    private void flashKey(String key) {
+        if (keyBar == null || !Motion.on()) return;
+        View h = keyBar.findViewWithTag(KEY_TAG + key);
+        if (h == null) return;
+        android.graphics.drawable.GradientDrawable glow = new android.graphics.drawable.GradientDrawable();
+        glow.setCornerRadius(PUi.dp(a, 18));
+        glow.setColor(PUi.col(a, R.color.bn_accent));
+        glow.setAlpha(0);
+        h.setBackground(glow);
+        android.animation.ValueAnimator f = android.animation.ValueAnimator.ofFloat(0f, 1f);
+        f.setDuration(320);
+        f.setInterpolator(Motion.LINEAR);
+        f.addUpdateListener(an -> {
+            float t = (float) an.getAnimatedValue();
+            glow.setAlpha(Math.round(64 * (t < 0.15f ? t / 0.15f : (1f - t) / 0.85f)));   // up at once, then away
+        });
+        f.addListener(new android.animation.AnimatorListenerAdapter() {
+            @Override public void onAnimationEnd(android.animation.Animator an) { if (h.getBackground() == glow) h.setBackground(null); }
+        });
+        f.start();
+        h.animate().scaleX(0.93f).scaleY(0.93f).setStartDelay(0).setDuration(60).setInterpolator(Motion.OUT)
+                .withEndAction(() -> h.animate().scaleX(1f).scaleY(1f).setDuration(Motion.SNAP).setInterpolator(Motion.OUT).start()).start();
     }
 
     private boolean compactConsoleFooter() {
@@ -2936,13 +2995,15 @@ public final class Library {
                     keyBar.addView(ConsoleHome.footerLeft(a), PUi.wrap());
                     keyBar.addView(PUi.spacer(a));
                 }
-                keyHint("Y", q, second, false);
-                keyHint("A", p, primary, k.plays);
+                boolean act = q != null && !"Game page".equals(q);   // + is Stop or Remove from queue while the game builds or waits, else its Options (its page)
+                keyHint("+", act ? q : second != null ? "Options" : null, second, false);   // as a console's home: + Options, A to start
+                keyHint("A", p == null ? null : p.replace("\u2026", ""), primary, k.plays);   // "Build", not "Build…": the console's words have no dots
             } else {
                 keyHint("A", p, primary, k.plays);
                 keyHint("Y", q, second, false);
             }
         }
+        if (console) { consoleTitle(k); return; }
         TextView n = PUi.text(a, k.name, console ? (upright ? 20 : 21) : upright ? 24 : dual ? 18 : 21,
                 R.color.bn_text, console ? 700 : 800);
         n.setMaxLines(console || !upright ? 1 : 2);   // a wide screen's stage keeps its height whatever the name
@@ -3034,6 +3095,78 @@ public final class Library {
         }
     }
 
+    /**
+     * Console Home's line over the covers, as a console's home names the chosen game: the name in the accent after a small bare icon of its state, the
+     * game card (cartridge) once it is built and plays, the hammer while it needs a build or is building; nothing else (no play time, no state in
+     * words: the game's page has them)
+     */
+    /** Console: the title line over the chosen game (its left edge), kept inside the page; it moves with the cursor at once and with the row as it glides */
+    private void followTitle(HomeShelf sh) {
+        if (facts == null || facts.getChildCount() == 0 || shelf != sh) return;
+        View line = facts.getChildAt(0);
+        if (!(line instanceof ViewGroup) || line.getWidth() == 0) return;
+        ViewGroup g = (ViewGroup) line;
+        int content = 0;
+        for (int i = 0; i < g.getChildCount(); i++) if (g.getChildAt(i).getVisibility() != View.GONE) content = Math.max(content, g.getChildAt(i).getRight());
+        float shift = Math.max(0f, Math.min(line.getWidth() - content, sh.selLeft() - sh.lead()));
+        if (line.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL) shift = 0f;
+        line.setTranslationX(shift);
+    }
+
+    private String titleShown;   // the game whose name the Console title shows: a new one fades in
+
+    private void consoleTitle(Cover k) {
+        LinearLayout line = PUi.row(a);
+        line.setGravity(Gravity.CENTER_VERTICAL);
+        int st = k.r.status();
+        boolean ready = !k.building && st == READY && k.found == null;
+        boolean build = k.building || st == BUILD || k.askFound || k.kitFix;
+        int markDp = 18;
+        ImageView mark = null;
+        if (ready || build) {
+            mark = new ImageView(a);
+            mark.setImageDrawable(CoverMarks.icon(a, ready ? "cartridge" : "build", PUi.col(a, R.color.bn_accent)));
+            mark.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            mark.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        }
+        if (mark != null) {
+            LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(PUi.dp(a, markDp), PUi.dp(a, markDp));
+            ml.rightMargin = PUi.dp(a, 8);
+            line.addView(mark, ml);
+        }
+        TextView n = PUi.text(a, k.name, 18, R.color.bn_accent, 600);
+        n.setSingleLine(true);
+        n.setEllipsize(TextUtils.TruncateAt.END);
+        n.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);   // the strip says it
+        n.setMaxWidth(Math.max(PUi.dp(a, 160), shelf != null && shelf.getHeight() > 0 ? shelf.getHeight() * 3 : PUi.dp(a, 600)));   // about three games wide: it moves over the chosen one
+        line.addView(n, PUi.wrap());
+        line.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        if (!find.isEmpty()) {   // Console Home has no tabs to show a Find in: the words found by, quietly at the line's end, and a tap clears them
+            TextView q = PUi.text(a, "“" + find + "”  ✕", 13, R.color.bn_text_2, 600);
+            q.setSingleLine(true);
+            q.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+            q.setMaxWidth(PUi.dp(a, 220));
+            q.setGravity(Gravity.CENTER);
+            q.setPadding(PUi.dp(a, 12), PUi.dp(a, 4), PUi.dp(a, 12), PUi.dp(a, 4));
+            q.setBackground(PUi.ripple(a, PUi.round(PUi.col(a, R.color.bn_tint), PUi.dp(a, 12), PUi.col(a, R.color.bn_card_stroke), Math.max(1, PUi.dp(a, 1)))));
+            q.setContentDescription("Finding " + find + ". Clear");
+            q.setOnClickListener(v -> { Haptics.play(v, Haptics.Word.CLICK); find = ""; animateNext = true; render(); });
+            line.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
+            LinearLayout.LayoutParams ql = PUi.wrap();
+            ql.leftMargin = PUi.dp(a, 12);
+            line.addView(q, ql);
+        }
+        facts.addView(line, PUi.fill());
+        String id = k.r.id();
+        if (Motion.on() && titleShown != null && !titleShown.equals(id)) {   // another game: its name comes up quickly where the cursor is
+            line.setAlpha(0f);
+            line.animate().alpha(1f).setDuration(110).setInterpolator(Motion.OUT).start();
+        }
+        titleShown = id;
+        HomeShelf sh = shelf;
+        if (sh != null) line.post(() -> followTitle(sh));
+    }
+
     /** "3 h 43 min played    7 min last time", the numbers bold */
     private TextView playText(dev.peanuts.launch.PlayLedger.Entry e) {
         String[] pl = HomeViews.playLine(e.ms, e.lastRun);
@@ -3067,7 +3200,8 @@ public final class Library {
             b = PUi.button(a, label, PUi.Kind.QUIET, l);
             b.setTextColor(PUi.col(a, R.color.bn_text));
             b.setTextSize(17);
-            b.setCompoundDrawablesRelativeWithIntrinsicBounds(BottomScreen.keyGlyph(a, key, 26), null, null, null);
+            Button glyphed = b;
+            Pads.follow(b, () -> glyphed.setCompoundDrawablesRelativeWithIntrinsicBounds(BottomScreen.keyGlyph(a, key, 26), null, null, null));   // follows the pad in use
             b.setCompoundDrawablePadding(PUi.dp(a, 8));
         } else {
             PUi.Kind kind = first ? PUi.Kind.PRIMARY : PUi.Kind.TONAL;

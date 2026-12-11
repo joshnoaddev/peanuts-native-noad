@@ -43,6 +43,7 @@ final class HomePinch {
         InvocationHandler h = (proxy, m, args) -> {
             if ("dispatchTouchEvent".equals(m.getName()) && args != null && args.length == 1 && args[0] instanceof MotionEvent) {
                 MotionEvent e = (MotionEvent) args[0];
+                TouchSink.feed(a, e);   // Console mode's press under a finger (the game page): it only watches
                 boolean was = pinching[0];
                 if (e.getPointerCount() > 1 || was) det.onTouchEvent(e);
                 else if (e.getActionMasked() == MotionEvent.ACTION_DOWN) det.onTouchEvent(e);

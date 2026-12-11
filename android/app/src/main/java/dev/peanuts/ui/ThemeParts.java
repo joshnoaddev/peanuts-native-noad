@@ -163,6 +163,7 @@ public final class ThemeParts {
      * background to bend the glass look (Custom keeps its corners and focus); Custom's own panels choice works without it
      */
     static Look lookOf(Context c, String k) {
+        if (ConsoleMode.on(c)) return Look.BUILT;   // Console mode: a theme gives its colours and its background; the shapes, the focus and the motion stay the console's
         boolean glass = Themes.bends(k) && PeanutsPrefs.glassPanels(c);
         if (Themes.CUSTOM.equals(k)) return CustomTheme.look(c, glass);
         if (glass) return GLASS;

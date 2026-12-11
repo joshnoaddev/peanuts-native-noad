@@ -115,8 +115,9 @@ public final class Backdrop {
             case Themes.IRIDESCENT: iridescent(c, ox, oy, fw, fh, vw, vh, d, t); break;
             case Themes.GLASS: lens(c, ox, oy, fw, fh, vw, vh, t); break;
             case Themes.GAMEART: GameArt.paint(c, ctx, ox, oy, vw, vh); break;
-            case Themes.CONSOLEDARK: FILL.setColor(0xFF2D2D2D); c.drawRect(ox, oy, ox + vw, oy + vh, FILL); break;
-            case Themes.CONSOLELIGHT: FILL.setColor(0xFFEBEBEB); c.drawRect(ox, oy, ox + vw, oy + vh, FILL); break;
+            case Themes.CONSOLEDARK: case Themes.CONSOLELIGHT:   // the theme's own ground (its pnBg), so the page and its cards, circles and frames are one family;
+                // by the key, not the context's colours, so the Theme page's preview of one Console theme shows its own ground while the other is on
+                FILL.setColor(Themes.CONSOLEDARK.equals(k) ? 0xFF202535 : 0xFFEFF2FC); c.drawRect(ox, oy, ox + vw, oy + vh, FILL); break;
             case Themes.CUSTOM: CustomTheme.paint(c, ctx, ox, oy, fw, fh, vw, vh); break;
             case Themes.WINTER: Winter.paint(c, ox, oy, fw, fh, hz, vw, vh, t); break;
             default: break;

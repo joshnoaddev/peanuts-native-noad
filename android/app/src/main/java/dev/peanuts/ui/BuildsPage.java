@@ -115,8 +115,13 @@ public final class BuildsPage {
         if (!open) return false;
         owner = a;
         box = content;
+        TouchSink.zone(content);   // Console mode: its controls give under a finger at once (a new column each time Home builds a page)
         BottomScreen.page(a);   // off Home: the second screen explains what the focus is on
         render();
+        if (ConsoleMode.on(a) && content.getParent() instanceof android.widget.ScrollView && content.getParent().getParent() instanceof android.widget.FrameLayout) {
+            // Console mode: the console's footer, as System Settings and a game's page (once a page: render() keeps this content and fills it again)
+            ConsoleMode.attachFooter(a, (android.widget.FrameLayout) content.getParent().getParent(), content, new String[][] {{"L", "Now"}, {"R", "History"}, {"B", "Back"}, {"A", "OK"}});
+        }
         watch();
         dev.peanuts.ctl.Ctl.screen();
         return true;
@@ -232,8 +237,12 @@ public final class BuildsPage {
         View set = Library.headerAction(a, R.drawable.ic_settings, "Settings", "Settings: the build folder, Only while charging, Overnight", null,
                 Haptics.on(Haptics.Word.CLICK, v -> dev.nxnative.android.GamePagePort.showSettings(a, "Folders")));
         h.addView(set, PUi.wrap());
+        ConsoleMode.styleHeader(h);   // Console mode: a hairline under the title, as System Settings
         PUi.add(c, h, 0);
     }
+
+    /** A pressable row's corners: the app's soft ones, the console's crisp 4 dp in Console mode */
+    private static int corner(Activity a, int dp) { return PUi.dp(a, ConsoleMode.on(a) ? 4 : dp); }
 
     /** Now and History, as the app's tabs: the chosen one in the accent over a short bar */
     private static void tabs(Activity a, LinearLayout c) {
@@ -255,7 +264,7 @@ public final class BuildsPage {
             LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, PUi.dp(a, 3));
             bl.leftMargin = bl.rightMargin = PUi.dp(a, 8);
             t.addView(bar, bl);
-            t.setBackground(PUi.ripple(a, PUi.round(Color.TRANSPARENT, PUi.dp(a, 10), 0, 0)));
+            t.setBackground(PUi.ripple(a, PUi.round(Color.TRANSPARENT, corner(a, 10), 0, 0)));
             t.setClickable(true);
             t.setFocusable(true);
             t.setSelected(on);
@@ -509,7 +518,7 @@ public final class BuildsPage {
             r.setGravity(Gravity.CENTER_VERTICAL);
             r.setMinimumHeight(PUi.dp(a, 56));
             r.setPadding(PUi.dp(a, 6), PUi.dp(a, 6), PUi.dp(a, 6), PUi.dp(a, 6));
-            r.setBackground(PUi.ripple(a, PUi.round(Color.TRANSPARENT, PUi.dp(a, 14), 0, 0)));
+            r.setBackground(PUi.ripple(a, PUi.round(Color.TRANSPARENT, corner(a, 14), 0, 0)));
             r.addView(cover(a, i.titleId(), i.name(), 44));
             LinearLayout col = new LinearLayout(a);
             col.setOrientation(LinearLayout.VERTICAL);
@@ -666,7 +675,7 @@ public final class BuildsPage {
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setMinimumHeight(PUi.dp(a, 60));
         row.setPadding(PUi.dp(a, 10), PUi.dp(a, 8), PUi.dp(a, 12), PUi.dp(a, 8));
-        row.setBackground(PUi.ripple(a, PUi.round(open ? PUi.col(a, R.color.bn_tint) : Color.TRANSPARENT, PUi.dp(a, 14), 0, 0)));
+        row.setBackground(PUi.ripple(a, PUi.round(open ? PUi.col(a, R.color.bn_tint) : Color.TRANSPARENT, corner(a, 14), 0, 0)));
         row.addView(cover(a, r.titleId, r.name(), 42));
         LinearLayout col = new LinearLayout(a);
         col.setOrientation(LinearLayout.VERTICAL);

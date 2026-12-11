@@ -67,6 +67,16 @@ final class Haptics {
         } catch (RuntimeException e) { return false; }
     }
 
+    /** Whether battery saver is the only strain (not heat, not a screen reader): Console mode keeps its motion then (Motion.refresh) */
+    static boolean onlyPowerSave(Context c) {
+        try {
+            PowerManager pm = c.getSystemService(PowerManager.class);
+            if (pm == null || !pm.isPowerSaveMode() || pm.getCurrentThermalStatus() >= PowerManager.THERMAL_STATUS_SEVERE) return false;
+            AccessibilityManager am = c.getSystemService(AccessibilityManager.class);
+            return am == null || !am.isTouchExplorationEnabled();
+        } catch (RuntimeException e) { return false; }
+    }
+
     /** Whether the app's own setting leaves haptics on (the haptics the system plays for a view by itself, the long press, are switched with it) */
     static boolean enabled() { return !off; }
 

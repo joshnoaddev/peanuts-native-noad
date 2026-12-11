@@ -186,6 +186,7 @@ public final class GamePage {
         p.setOrientation(LinearLayout.VERTICAL);
         content.addView(p, PUi.fill());
         pane = p;
+        TouchSink.zone(p);   // Console mode: its controls give under a finger at once, as the console's
         paneLast = null;
         boolean wide = wide(a);
         play = null;
@@ -196,11 +197,26 @@ public final class GamePage {
         } else areaPage(a, p, got, f, area, wide);
         watchFocus(a);
         if (ConsoleMode.on(a) && content.getParent() instanceof ScrollView && content.getParent().getParent() instanceof FrameLayout) {
-            ConsoleMode.attachFooter(a, (FrameLayout) content.getParent().getParent(), p, new String[][] {{"B", "Back"}, {"A", "Select"}});
+            // the keys the page has now, as a console's footer: L / R between areas while one is open, Y to play where Y plays (keyPlay), B, A
+            java.util.List<String[]> keys = new java.util.ArrayList<>();
+            if (area != null) { keys.add(new String[] {"L", "Previous"}); keys.add(new String[] {"R", "Next"}); }
+            if (play != null && !GameAreas.MODS.equals(area)) keys.add(new String[] {"Y", "Play"});
+            keys.add(new String[] {"B", "Back"});
+            keys.add(new String[] {"A", "OK"});
+            ConsoleMode.attachFooter(a, (FrameLayout) content.getParent().getParent(), p, keys.toArray(new String[0][]));
         }
         boolean enter = entering;
         entering = false;
         if (enter) Motion.enterPage(p, area == null ? 0 : 1);
+        if (enter && wide && panelView != null && ConsoleMode.on(a) && Motion.on()) {   // Console: the game comes in from the left as its areas come up, as the console's pages
+            View side = panelView;
+            side.setAlpha(0f);
+            side.setTranslationX(-PUi.dp(a, 24));
+            side.animate().alpha(1f).translationX(0f).setStartDelay(40).setDuration(460)
+                    .setInterpolator(new android.view.animation.PathInterpolator(0.16f, 1f, 0.3f, 1f)).withLayer()
+                    .withEndAction(() -> { side.setAlpha(1f); side.setTranslationX(0f); }).start();
+            side.postDelayed(() -> { if (side.getAlpha() < 1f) { side.setAlpha(1f); side.setTranslationX(0f); } }, 900);   // never left hidden by a cut-short slide
+        }
         String from = cameFrom;
         cameFrom = null;
         if (!content.isInTouchMode() && (enter || from != null)) p.post(() -> {   // a controller: the tile it came back from, or the area's first row
@@ -410,6 +426,7 @@ public final class GamePage {
         cover(a, f, cover, version, publisher, facts);
         FrameLayout.LayoutParams sp = new FrameLayout.LayoutParams(PUi.dp(a, PANEL_DP), ViewGroup.LayoutParams.MATCH_PARENT);
         frame.addView(side, at + 1, sp);
+        TouchSink.zone(side);
         scroll.setOnApplyWindowInsetsListener((v, in) -> {   // Ui.page's gutter and width (its game page's: 1040 dp), the game in its left part
             Insets i = in.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
             int w = a.getResources().getDisplayMetrics().widthPixels;
@@ -447,7 +464,9 @@ public final class GamePage {
         frame.addView(bar, lp);
         View.OnAttachStateChangeListener gone = new View.OnAttachStateChangeListener() {   // the page drawn again (another area, Back): the bar goes with it
             @Override public void onViewAttachedToWindow(View v) {}
-            @Override public void onViewDetachedFromWindow(View v) { if (bar.getParent() == frame) frame.removeView(bar); }
+            @Override public void onViewDetachedFromWindow(View v) {   // after this pass, never in it (ConsoleMode.attachFooter: a window that closes walks its children then)
+                new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> { if (bar.getParent() == frame) frame.removeView(bar); });
+            }
         };
         pane.addOnAttachStateChangeListener(gone);
         bar.setOnApplyWindowInsetsListener((v, in) -> {   // above the system's own bar at the bottom

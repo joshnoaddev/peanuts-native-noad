@@ -54,6 +54,7 @@ public final class PadFocus {
             if (dev.peanuts.ui.ThemeParts.glides(w.getContext())) { dev.peanuts.ui.FocusGlide.follow(w.getDecorView(), now); return; }   // one gliding ring for the window
             dev.peanuts.ui.FocusGlide.follow(w.getDecorView(), null);   // a window kept from a gliding look (Activity.recreate): its ring goes
             if (now == null || now.isInTouchMode() || now instanceof EditText || now instanceof ListView) return;
+            if (dev.peanuts.ui.FocusFrame.ownsRing(now)) return;   // PEANUTS: a round control that lights its own ring (Console Home's): no square frame over it
             lit[0] = now;
             old[0] = now.getForeground();
             now.setForeground(dev.peanuts.ui.FocusFrame.at(now, frame(now.getContext())));   // PEANUTS: where the view shows, also on a one-line button or tab, whose text scrolls far (dev.peanuts.ui.FocusFrame)

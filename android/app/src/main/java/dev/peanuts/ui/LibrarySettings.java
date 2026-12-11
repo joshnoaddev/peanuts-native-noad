@@ -86,6 +86,11 @@ public final class LibrarySettings {
         // Theme: the Theme page (dev.peanuts.ui.ThemePage), the chosen theme's name as the value
         themeRow = new PUi.Setting(a, "🎨", "Theme", Haptics.on(Haptics.Word.TICK, v -> ThemePage.open(a))).chevron(a);
         card.addView(themeRow.view);
+        // Start in Console mode: off, the app always opens in the classic look; on, on Console Home (ConsoleMode.atStart, when the app's process starts)
+        PUi.Setting consoleStart = new PUi.Setting(a, "", "Start in Console mode", null).value("Opens on Console Home. Off: the classic look")
+                .toggle(a, PeanutsPrefs.consoleStart(a), (b, on) -> { Feel.toggled(b, on); PeanutsPrefs.consoleStart(a, on); });
+        consoleStart.view.setOnClickListener(v -> consoleStart.toggle.toggle());
+        card.addView(consoleStart.view);
         // Haptics and Motion: each row is its own switch between two values, System (the default: what Android's settings say) and the quieter one
         hapticsRow = new PUi.Setting(a, "📳", "Haptics", v -> {
             boolean off = !PeanutsPrefs.hapticsOff(a);

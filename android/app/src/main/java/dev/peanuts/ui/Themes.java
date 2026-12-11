@@ -234,7 +234,7 @@ public final class Themes {
         apply(app, app.getTheme(), false);
         int banana = id(app, "Theme.Banana", "style");
         app.registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
-            @Override public void onActivityPreCreated(Activity a, Bundle saved) { apply(a, a.getTheme(), banana != 0 && themeOf(a) == banana); }
+            @Override public void onActivityPreCreated(Activity a, Bundle saved) { ConsoleFont.refresh(a); apply(a, a.getTheme(), banana != 0 && themeOf(a) == banana); }   // Console mode's font too
             @Override public void onActivityCreated(Activity a, Bundle saved) {}
             @Override public void onActivityStarted(Activity a) {}
             @Override public void onActivityResumed(Activity a) { resumed = new java.lang.ref.WeakReference<>(banana != 0 && themeOf(a) == banana ? a : null); }
