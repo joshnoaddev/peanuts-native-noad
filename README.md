@@ -22,6 +22,18 @@
 > Peanuts Native itself: its engine, companions, game support and everything else belong to its authors and the
 > contributors listed under [Credits and license](#credits-and-license). My only additions here are extra UI work.
 
+### Fork progress
+
+- [x] Console mode: a one-tap toggle that restyles the launcher and the in-game UI
+- [x] A console-style Home screen: an accent border on the focused game, a centred row of round shortcuts
+- [x] A short intro on the way into Console mode
+- [x] Synthesized UI sounds
+- [x] The launcher drawn at the Thor's proportions on larger screens (tablets, a TV)
+- [x] The UI's Python tests pass
+- [ ] The UI's JVM tests run
+- [ ] Tested on a real device, on the system driver and a Turnip driver
+- [ ] An APK release
+
 ## Contents <!-- PEANUTS -->
 
 [Supported games](#supported-games) | [Features](#features) | [What you need](#what-you-need) | [Getting started](#getting-started) | [Settings](#settings-worth-knowing) | [Companions](#companions) | [FAQ](#faq) | [Contributing](#contributing) | [Credits](#credits-and-license) <!-- PEANUTS -->
