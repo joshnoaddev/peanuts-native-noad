@@ -74,8 +74,17 @@ A screen built from these takes a theme's parts without a line of its own, and s
   glass (the device's background blur behind them where it has one).
 
 With the Glass switch off, every theme (Classic, Black, Aurora, Contours, Horizon, Paper, Monochrome, Liquid frost, Iridescent, Lens, Game art,
-Winter) has the built look: every call returns the drawable its builder made before, so these themes look exactly as they did. Custom with solid
-panels, standard corners and the frame is the built look too.
+Console Dark, Console Light, Winter) has the built look: every call returns the drawable its builder made before, so these themes look exactly as they did. Custom with solid
+panels, standard corners and the frame is the built look too. Console Dark and Console Light also switch menu audio (`Sounds`) to Switch-inspired tones (`ConsoleTones`).
+
+## Console mode
+
+The **Console mode** button on Home and the switch on the Theme page apply Console Dark or Console Light.
+
+- Home shows the active profile, clock and battery above the cover strip. The shortcut row fits the available width, and the cover strip fits the room above the footer.
+- With two or more profiles, Play opens **Who's playing?** before launch. The picker remembers the last player for that game and respects **Don't ask** and each game's **Always** choice.
+- **Controllers** opens Android Bluetooth settings to pair a new controller. When a game asks for players, the join screen uses the same theme as the in-game menus.
+- Turning **Console mode** off restores the previous Home view, theme, Glass setting and UI sounds.
 
 ### Moving and still
 

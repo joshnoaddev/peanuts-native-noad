@@ -70,8 +70,9 @@ public final class SettingsPage {
         GamePage.left();   // and a game's page opens on its tiles again
         owner = a;
         pane = content;
-        tablet = a.getResources().getConfiguration().smallestScreenWidthDp >= WIDE_DP;
-        wide = !tablet && a.getResources().getConfiguration().screenWidthDp >= WIDE_DP;
+        boolean cm = ConsoleMode.on(a);
+        tablet = !cm && a.getResources().getConfiguration().smallestScreenWidthDp >= WIDE_DP;
+        wide = cm ? a.getResources().getConfiguration().screenWidthDp >= WIDE_DP : (!tablet && a.getResources().getConfiguration().screenWidthDp >= WIDE_DP);
         kind = ScreensCard.kind(a);
         rowIcons.clear();
         places.clear();
@@ -111,6 +112,9 @@ public final class SettingsPage {
             for (View e : entries) if (e.isSelected()) { e.requestFocus(); break; }
         });
         bottom(a, content);
+        if (cm && content.getParent() instanceof ScrollView && content.getParent().getParent() instanceof FrameLayout) {
+            ConsoleMode.attachFooter(a, (FrameLayout) content.getParent().getParent(), content, new String[][] {{"B", "Back"}, {"A", "OK"}});
+        }
     }
 
     /**
@@ -231,11 +235,16 @@ public final class SettingsPage {
         LinearLayout h = PUi.row(a);
         h.setMinimumHeight(PUi.dp(a, 56));
         h.addView(PUi.back(a, v -> back(a)));
-        TextView title = PUi.title(a, "Settings");
+        TextView title = PUi.title(a, ConsoleMode.on(a) ? "System Settings" : "Settings");
+        if (ConsoleMode.on(a)) {
+            title.setTextSize(17);
+            title.setAutoSizeTextTypeUniformWithConfiguration(13, 18, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+        }
         title.setAccessibilityHeading(true);
         title.setPadding(PUi.dp(a, 14), 0, PUi.dp(a, 8), 0);
         h.addView(title, PUi.weight());
         h.addView(iconButton(a, "search", R.drawable.ic_search, "Search settings", v -> openSearch(a)));
+        ConsoleMode.styleHeader(h);
         col.addView(h);
         if (!tablet) { overview(a, col); return col; }
         int avail = Math.min(a.getResources().getConfiguration().screenWidthDp, PAGE_DP) - 40;
@@ -266,6 +275,7 @@ public final class SettingsPage {
         int p = PUi.dp(a, 16);
         t.setPadding(p, p, p, p);
         t.setBackground(ThemeParts.pressable(a, ThemeParts.Part.CARD, PUi.col(a, R.color.bn_card), PUi.dp(a, 20), PUi.col(a, R.color.bn_card_stroke), PUi.dp(a, 1)));
+        if (ConsoleMode.on(a)) t.setBackground(PUi.ripple(a, PUi.round(PUi.col(a, R.color.bn_card), PUi.dp(a, 4), PUi.col(a, R.color.bn_card_stroke), Math.max(1, PUi.dp(a, 1)))));
         ImageView ic = new ImageView(a);
         ic.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         ic.setImageDrawable(Icons.get(a, icon(s), Icons.Ink.NORMAL));
@@ -313,6 +323,7 @@ public final class SettingsPage {
         tileIcon(r.view, icon(dev));
         r.view.setTag(new Entry(dev.key));   // showHub puts a controller back on it
         list.addView(r.view);
+        ConsoleMode.restyleTree(list);
     }
 
     /** About as the overview's head: the app's badge (its theme's), its name, and the peanuts cracked so far */
@@ -322,6 +333,7 @@ public final class SettingsPage {
         c.setTag(new Entry(s.key));
         c.setPadding(PUi.dp(a, 16), PUi.dp(a, 16), PUi.dp(a, 14), PUi.dp(a, 16));
         c.setBackground(ThemeParts.pressable(a, ThemeParts.Part.CARD, PUi.col(a, R.color.bn_tint), PUi.dp(a, 22), PUi.col(a, R.color.bn_card_stroke), PUi.dp(a, 1)));
+        if (ConsoleMode.on(a)) c.setBackground(PUi.ripple(a, PUi.round(PUi.col(a, R.color.bn_tint), PUi.dp(a, 4), PUi.col(a, R.color.bn_card_stroke), Math.max(1, PUi.dp(a, 1)))));
         c.addView(Themes.badge(a, 56));
         LinearLayout t = new LinearLayout(a);
         t.setOrientation(LinearLayout.VERTICAL);
@@ -353,6 +365,7 @@ public final class SettingsPage {
         t.setPadding(p, p, p, p);
         t.setMinimumHeight(PUi.dp(a, 108));
         t.setBackground(ThemeParts.pressable(a, ThemeParts.Part.CARD, PUi.col(a, R.color.bn_card), PUi.dp(a, 20), PUi.col(a, R.color.bn_card_stroke), PUi.dp(a, 1)));
+        if (ConsoleMode.on(a)) t.setBackground(PUi.ripple(a, PUi.round(PUi.col(a, R.color.bn_card), PUi.dp(a, 4), PUi.col(a, R.color.bn_card_stroke), Math.max(1, PUi.dp(a, 1)))));
         LinearLayout head = PUi.row(a);
         LinearLayout faceBox = new LinearLayout(a);   // the picture is written again with the line (Users: who plays changed in place)
         faceBox.addView(face(a, s));
@@ -657,6 +670,7 @@ public final class SettingsPage {
                 card.addView(it.view);
                 for (View v : it.after) card.addView(v);
             }
+            ConsoleMode.restyleTree(card);
             first = false;
         }
         return first;
@@ -676,6 +690,7 @@ public final class SettingsPage {
         t.addView(wide ? line(a, s.line, 13) : line(a, "Settings", 12));
         h.addView(t, PUi.weight());
         h.addView(iconButton(a, "search", R.drawable.ic_search, "Search settings", v -> openSearch(a)));
+        ConsoleMode.styleHeader(h);
         return h;
     }
 
@@ -798,6 +813,16 @@ public final class SettingsPage {
         TextView t = (TextView) l.getChildAt(1);
         t.setTextColor(PUi.col(a, on ? R.color.bn_on_banana : R.color.bn_text_2));
         t.setTypeface(PUi.face(on ? 700 : 600));
+        if (ConsoleMode.on(a)) {
+            l.setBackground(ConsoleMode.leftBar(a, on));
+            Drawable sd = s == null ? null : Icons.get(a, icon(s), Icons.Ink.NORMAL);
+            if (sd != null) {
+                sd = sd.mutate();
+                sd.setTint(PUi.col(a, on ? R.color.bn_accent : R.color.bn_text));
+            }
+            ((ImageView) l.getChildAt(0)).setImageDrawable(sd);
+            t.setTextColor(PUi.col(a, on ? R.color.bn_accent : R.color.bn_text));
+        }
     }
 
     // ---- Wide: the sidebar ----
@@ -817,14 +842,33 @@ public final class SettingsPage {
         LinearLayout h = PUi.row(a);
         h.setMinimumHeight(PUi.dp(a, 48));
         h.addView(PUi.back(a, v -> back(a)));
-        TextView title = PUi.title(a, "Settings");
+        TextView title = PUi.title(a, ConsoleMode.on(a) ? "System Settings" : "Settings");
+        if (ConsoleMode.on(a)) {
+            title.setTextSize(17);
+            title.setAutoSizeTextTypeUniformWithConfiguration(13, 18, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+        }
         title.setAccessibilityHeading(true);
         title.setPadding(PUi.dp(a, 12), 0, 0, 0);
         h.addView(title, PUi.weight());
+        ConsoleMode.styleHeader(h);
         col.addView(h);
         LinearLayout card = PUi.listCard(a);
-        int p = PUi.dp(a, 5);
-        card.setPadding(p, p, p, p);
+        if (ConsoleMode.on(a)) {
+            card.setBackground(null);
+            card.setShowDividers(LinearLayout.SHOW_DIVIDER_NONE);
+            card.setPadding(0, PUi.dp(a, 6), PUi.dp(a, 10), PUi.dp(a, 6));
+            android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+            bg.setColor(Color.TRANSPARENT);
+            android.graphics.drawable.GradientDrawable edge = new android.graphics.drawable.GradientDrawable();
+            edge.setColor(PUi.col(a, R.color.bn_card_stroke));
+            android.graphics.drawable.LayerDrawable ld = new android.graphics.drawable.LayerDrawable(new Drawable[] {bg, edge});
+            ld.setLayerGravity(1, android.view.Gravity.END | android.view.Gravity.FILL_VERTICAL);
+            ld.setLayerWidth(1, Math.max(1, PUi.dp(a, 1)));
+            side.setBackground(ld);
+        } else {
+            int p = PUi.dp(a, 5);
+            card.setPadding(p, p, p, p);
+        }
         for (SettingsSections.Section s : SettingsSections.ALL) {
             View e = entry(a, s, v -> picked(v, s.key));
             entries.add(e);

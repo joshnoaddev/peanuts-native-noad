@@ -22,6 +22,7 @@ import java.util.List;
 
 import dev.peanuts.PeanutsPrefs;
 import dev.peanuts.ingame.Look;
+import dev.peanuts.ui.Pads;
 
 /**
  * The Players window: what a game's controller applet shows (JoinState). A card per player the game asks for, in the in-game menus' look: a joined
@@ -34,13 +35,13 @@ public final class JoinScreen extends FrameLayout {
     /** Its buttons */
     public interface Actions { void cancel(); void ok(); void touch(); }
 
-    private static final int MAX_DP = 760, SCRIM = 0x9E000000, EMPTY_LINE = 0xFF4A4B50, LIGHT_OFF = 0xFF4A4B50;
+    private static final int MAX_DP = 760, CONSOLE_CARD_DP = 136, SCRIM = 0x9E000000, LIGHT_OFF = 0xFF4A4B50;
 
     private final String game;
     private final Actions actions;
     private boolean touchOffered;
     private final LinearLayout sheet, cards, againRow;
-    private final TextView sub, how, cont, againText;
+    private final TextView sub, how, cancel, cont, againText;
     private final List<View> breathing = new ArrayList<>();
     private ValueAnimator breathe;
     private String shown = "";
@@ -57,7 +58,7 @@ public final class JoinScreen extends FrameLayout {
 
         sheet = new LinearLayout(c);
         sheet.setOrientation(LinearLayout.VERTICAL);
-        sheet.setBackground(Look.round(Look.SHEET, Look.dp(c, 22)));
+        sheet.setBackground(Look.round(Look.sheet(c), Look.dp(c, Look.console(c) ? 14 : 22)));
         sheet.setPadding(Look.dp(c, 18), Look.dp(c, 16), Look.dp(c, 18), Look.dp(c, 14));
         int m = Look.dp(c, phone() ? 12 : 24);
         LayoutParams lp = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER);
@@ -66,9 +67,9 @@ public final class JoinScreen extends FrameLayout {
 
         LinearLayout head = new LinearLayout(c);
         head.setOrientation(LinearLayout.VERTICAL);
-        TextView title = text(c, "Players", 20, Look.TEXT, true);
+        TextView title = text(c, "Players", 20, Look.text(c), true);
         head.addView(title);
-        sub = text(c, "", 12, Look.QUIET, false);
+        sub = text(c, "", 12, Look.quiet(c), false);
         head.addView(sub);
         sheet.addView(head);
 
@@ -87,24 +88,30 @@ public final class JoinScreen extends FrameLayout {
         againRow = new LinearLayout(c);
         againRow.setGravity(Gravity.CENTER_VERTICAL);
         againRow.setVisibility(GONE);
-        againText = text(c, "Asked again: in Handheld this game may take only one player.", 12, Look.TEXT, false);
+        againText = text(c, "Asked again: in Handheld this game may take only one player.", 12, Look.text(c), false);
         againText.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         againRow.addView(againText, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         ap.bottomMargin = Look.dp(c, 10);
         sheet.addView(againRow, ap);
 
+        how = text(c, "", 12, Look.quiet(c), false);
+        sheet.addView(how);
         LinearLayout foot = new LinearLayout(c);
         foot.setGravity(Gravity.CENTER_VERTICAL);
-        how = text(c, "", 12, Look.QUIET, false);
-        foot.addView(how, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        foot.addView(pill(c, "B", "Cancel", false, v -> actions.cancel()));
+        foot.setPadding(0, Look.dp(c, 8), 0, 0);
+        cancel = pill(c, "B", "Cancel", false, v -> actions.cancel());
+        foot.addView(cancel, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         cont = pill(c, "A", "Continue", true, v -> actions.ok());
-        cont.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);   // TalkBack hears when enough have joined
-        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        cp.leftMargin = Look.dp(c, 10);
+        cont.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+        cp.setMarginStart(Look.dp(c, 10));
         foot.addView(cont, cp);
-        sheet.addView(foot);
+        sheet.addView(foot, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        Pads.follow(this, () -> {
+            cancel.setCompoundDrawablesRelative(glyph(c, "B", false), null, null, null);
+            if (state != null) render(state, Math.max(1, columns));
+        });
     }
 
     /** The game asked for players again right after two or more joined, in Handheld: the line above the buttons and Switch to Docked, which runs docked */
@@ -124,18 +131,26 @@ public final class JoinScreen extends FrameLayout {
         if (s == null || (raw + touchOffered).equals(shown)) return;
         shown = raw + touchOffered;
         this.touchOffered = touchOffered;
+        state = s;
+        render(s, columnsForWidth(getResources().getConfiguration().screenWidthDp));
+    }
+
+    private JoinState state;
+
+    private void render(JoinState s, int capacity) {
         Context c = getContext();
         sub.setText(s.wants(game));
-        how.setText(s.how());
+        String shoulders = Pads.keyName(c, "L") + " and " + Pads.keyName(c, "R");
+        how.setText(s.how().replace("L and R", shoulders));
         boolean can = s.canEnd;
         String missing = s.missing();
         cont.setEnabled(can);
         cont.setText(can || missing == null ? "Continue" : missing);
-        cont.setBackground(Look.round(can ? Look.YELLOW : Look.CHIP, Look.dp(c, 999)));
-        cont.setTextColor(can ? Look.ON_YELLOW : Look.QUIET);
+        cont.setBackground(Look.round(can ? Look.accent(c) : Look.chip(c), Look.dp(c, 999)));
+        cont.setTextColor(can ? Look.onAccent(c) : Look.quiet(c));
         cont.setCompoundDrawablesRelative(can ? glyph(c, "A", true) : null, null, null, null);
 
-        int cols = Math.min(s.slots.size(), phone() && portrait() ? 2 : 4);
+        int cols = Math.min(s.slots.size(), capacity);
         if (cols != columns || cards.getChildCount() == 0 || count() != s.slots.size()) build(c, s.slots.size(), cols);
         breathing.clear();
         for (int i = 0; i < s.slots.size(); i++) fill(c, (LinearLayout) card(i), s, i);
@@ -146,7 +161,10 @@ public final class JoinScreen extends FrameLayout {
         int max = Look.dp(getContext(), MAX_DP), avail = MeasureSpec.getSize(w);
         LayoutParams lp = (LayoutParams) sheet.getLayoutParams();
         int side = Math.max(lp.topMargin, (avail - max) / 2);   // no wider than MAX_DP on a tablet
-        if (lp.leftMargin != side) { lp.leftMargin = lp.rightMargin = side; sheet.setLayoutParams(lp); }
+        lp.leftMargin = lp.rightMargin = side;
+        int width = Math.max(0, avail - 2 * side);
+        int capacity = columnsForWidth(width / getResources().getDisplayMetrics().density);
+        if (state != null && Math.min(state.slots.size(), capacity) != columns) render(state, capacity);
         super.onMeasure(w, h);
     }
 
@@ -156,7 +174,10 @@ public final class JoinScreen extends FrameLayout {
     }
 
     private boolean phone() { return getResources().getConfiguration().smallestScreenWidthDp < 600; }
-    private boolean portrait() { return getResources().getConfiguration().orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT; }
+    private int columnsForWidth(float widthDp) {
+        int step = Look.console(getContext()) ? CONSOLE_CARD_DP + 10 : 132;
+        return Math.max(1, Math.min(4, (int) ((widthDp - 36) / step)));
+    }
 
     private int count() { int n = 0; for (int r = 0; r < cards.getChildCount(); r++) n += ((ViewGroup) cards.getChildAt(r)).getChildCount(); return n; }
 
@@ -165,19 +186,25 @@ public final class JoinScreen extends FrameLayout {
     private void build(Context c, int n, int cols) {
         columns = cols;
         cards.removeAllViews();
+        if (cols == 0) return;
+        boolean console = Look.console(c);
         for (int i = 0; i < n; i += cols) {
             LinearLayout row = new LinearLayout(c);
+            if (console) row.setGravity(Gravity.CENTER_HORIZONTAL);
             for (int j = i; j < Math.min(n, i + cols); j++) {
                 LinearLayout card = new LinearLayout(c);
                 card.setOrientation(LinearLayout.VERTICAL);
                 card.setGravity(Gravity.CENTER_HORIZONTAL);
                 card.setPadding(Look.dp(c, 10), Look.dp(c, 10), Look.dp(c, 10), Look.dp(c, 10));
                 card.setFocusable(false);
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(console ? Look.dp(c, CONSOLE_CARD_DP) : 0,
+                        ViewGroup.LayoutParams.WRAP_CONTENT, console ? 0 : 1);
                 lp.setMargins(Look.dp(c, 5), Look.dp(c, 5), Look.dp(c, 5), Look.dp(c, 5));
                 row.addView(card, lp);
             }
-            for (int j = n; j < i + cols; j++) row.addView(new View(c), new LinearLayout.LayoutParams(0, 1, 1));   // a short last row keeps the card width
+            if (!console) {
+                for (int j = n; j < i + cols; j++) row.addView(new View(c), new LinearLayout.LayoutParams(0, 1, 1));
+            }
             cards.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         }
     }
@@ -188,19 +215,19 @@ public final class JoinScreen extends FrameLayout {
         boolean joined = slot.joined();
         GradientDrawable bg = new GradientDrawable();
         bg.setCornerRadius(Look.dp(c, 16));
-        int line = slot.colour != 0 ? slot.colour : joined ? Look.TAN : EMPTY_LINE;
-        bg.setColor(joined ? Look.ROW : 0);
+        int line = slot.colour != 0 ? slot.colour : joined ? (Look.console(c) ? Look.accent(c) : Look.TAN) : Look.hairline(c);
+        bg.setColor(joined ? Look.row(c) : 0);
         if (joined) bg.setStroke(Look.dp(c, 2), line);
         else bg.setStroke(Look.dp(c, 2), line, Look.dp(c, 6), Look.dp(c, 4));
         card.setBackground(bg);
 
         LinearLayout top = new LinearLayout(c);
         top.setGravity(Gravity.CENTER_VERTICAL);
-        top.addView(text(c, "Player " + slot.player, 13, joined ? Look.TEXT : Look.QUIET, true), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        top.addView(text(c, "Player " + slot.player, 13, joined ? Look.text(c) : Look.quiet(c), true), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         boolean[] on = JoinState.lights(slot.player);
         for (int k = 0; k < 4; k++) {
             View l = new View(c);
-            l.setBackground(Look.round(joined && on[k] ? Look.YELLOW : LIGHT_OFF, Look.dp(c, 2)));
+            l.setBackground(Look.round(joined && on[k] ? Look.accent(c) : LIGHT_OFF, Look.dp(c, 2)));
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Look.dp(c, 9), Look.dp(c, 4));
             lp.leftMargin = Look.dp(c, 3);
             top.addView(l, lp);
@@ -211,21 +238,25 @@ public final class JoinScreen extends FrameLayout {
         boolean touch = slot.player == 1 && s.touchFree && touchOffered;   // Play with touch: player 1 open, or held by a taken-over controller
         if (joined) {
             PadKind k = slot.onScreen() ? PadKind.TOUCH : kind(slot.device, slot.name);
-            card.addView(picture(c, k.art, Look.TEXT), pictureParams(c));
+            card.addView(picture(c, k.art, Look.text(c)), pictureParams(c));
             name = slot.onScreen() ? "On-screen controls" : k == PadKind.HANDHELD ? deviceName() : slot.name.isEmpty() ? "Controller" : slot.name;
         } else if (touch) {
-            card.addView(picture(c, PadKind.TOUCH.art, Look.QUIET), pictureParams(c));
+            card.addView(picture(c, PadKind.TOUCH.art, Look.quiet(c)), pictureParams(c));
             name = "On-screen controls";
         } else {
             LinearLayout keys = new LinearLayout(c);
             keys.setGravity(Gravity.CENTER);
-            keys.addView(picture(c, "key_l", Look.YELLOW), new LinearLayout.LayoutParams(Look.dp(c, 44), Look.dp(c, 44)));
-            keys.addView(picture(c, "key_r", Look.YELLOW), new LinearLayout.LayoutParams(Look.dp(c, 44), Look.dp(c, 44)));
+            for (String key : new String[] {"L", "R"}) {
+                ImageView button = new ImageView(c);
+                button.setImageDrawable(Pads.glyph(c, key, Look.accent(c), Look.onAccent(c), 34));
+                button.setScaleType(ImageView.ScaleType.CENTER);
+                keys.addView(button, new LinearLayout.LayoutParams(Look.dp(c, 42), Look.dp(c, 42)));
+            }
             card.addView(keys, pictureParams(c));
             breathing.add(keys);
-            name = JoinState.status(slot);
+            name = "Press " + Pads.keyName(c, "L") + " + " + Pads.keyName(c, "R");
         }
-        TextView n = text(c, name, 13, Look.TEXT, joined);
+        TextView n = text(c, name, 13, Look.text(c), joined);
         n.setGravity(Gravity.CENTER);
         n.setSingleLine(true);
         n.setEllipsize(TextUtils.TruncateAt.END);
@@ -233,7 +264,7 @@ public final class JoinScreen extends FrameLayout {
 
         String tag = s.tag(i);
         if (joined) {
-            TextView ready = text(c, JoinState.status(slot), 12, Look.TAN, false);
+            TextView ready = text(c, JoinState.status(slot), 12, (Look.console(c) ? Look.accent(c) : Look.TAN), false);
             ready.setCompoundDrawablesRelative(check(c), null, null, null);
             ready.setCompoundDrawablePadding(Look.dp(c, 6));
             card.addView(ready);
@@ -245,15 +276,16 @@ public final class JoinScreen extends FrameLayout {
             lp.topMargin = Look.dp(c, 4);
             card.addView(t, lp);
         } else if (tag != null) {
-            card.addView(text(c, tag, 12, tag.equals("Needed") ? Look.YELLOW : Look.QUIET, false));
+            card.addView(text(c, tag, 12, tag.equals("Needed") ? Look.accent(c) : Look.quiet(c), false));
         }
         if (!slot.text.isEmpty()) {
-            TextView g = text(c, slot.text, 12, Look.QUIET, false);
+            TextView g = text(c, slot.text, 12, Look.quiet(c), false);
             g.setGravity(Gravity.CENTER);
             card.addView(g);
         }
         card.setContentDescription("Player " + slot.player + ", " + (joined ? name + ", ready" : (tag == null ? "" : tag.toLowerCase(java.util.Locale.ROOT) + ", ")
-                + "open. Press L and R together on a controller to join") + (touch ? ", or play with touch" : "") + (slot.text.isEmpty() ? "" : ", " + slot.text));
+                + "open. Press " + Pads.keyName(c, "L") + " and " + Pads.keyName(c, "R") + " together to join")
+                + (touch ? ", or play with touch" : "") + (slot.text.isEmpty() ? "" : ", " + slot.text));
     }
 
     private LinearLayout.LayoutParams pictureParams(Context c) {
@@ -315,11 +347,11 @@ public final class JoinScreen extends FrameLayout {
 
     /** A pill button for touch (the controller's keys belong to the host while the window shows); glyph: the Switch button it stands for, or none */
     private static TextView pill(Context c, String glyph, String label, boolean primary, View.OnClickListener l) {
-        TextView b = text(c, label, 13, primary ? Look.ON_YELLOW : Look.TEXT, primary);
-        b.setGravity(Gravity.CENTER_VERTICAL);
-        b.setMinHeight(Look.dp(c, 40));
+        TextView b = text(c, label, 13, primary ? Look.onAccent(c) : Look.text(c), primary);
+        b.setGravity(Gravity.CENTER);
+        b.setMinHeight(Look.dp(c, 44));
         b.setPadding(Look.dp(c, glyph == null ? 16 : 8), 0, Look.dp(c, 16), 0);
-        b.setBackground(Look.round(primary ? Look.YELLOW : Look.CHIP, Look.dp(c, 999)));
+        b.setBackground(Look.round(primary ? Look.accent(c) : Look.chip(c), Look.dp(c, 999)));
         if (glyph != null) {
             b.setCompoundDrawablesRelative(glyph(c, glyph, primary), null, null, null);
             b.setCompoundDrawablePadding(Look.dp(c, 8));
@@ -331,22 +363,9 @@ public final class JoinScreen extends FrameLayout {
     }
 
     /** A round key mark with the Switch button's letter */
-    private static Drawable glyph(Context c, String letter, boolean onYellow) {
-        int size = Look.dp(c, 22);
-        android.graphics.Bitmap bm = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888);
-        android.graphics.Canvas cv = new android.graphics.Canvas(bm);
-        android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-        p.setColor(onYellow ? Look.ON_YELLOW : Look.TEXT);
-        cv.drawCircle(size / 2f, size / 2f, size / 2f, p);
-        p.setColor(onYellow ? Look.YELLOW : Look.SHEET);
-        p.setTypeface(Typeface.DEFAULT_BOLD);
-        p.setTextSize(size * 0.55f);
-        p.setTextAlign(android.graphics.Paint.Align.CENTER);
-        android.graphics.Paint.FontMetrics fm = p.getFontMetrics();
-        cv.drawText(letter, size / 2f, size / 2f - (fm.ascent + fm.descent) / 2f, p);
-        Drawable d = new android.graphics.drawable.BitmapDrawable(c.getResources(), bm);
-        d.setBounds(0, 0, size, size);
-        return d;
+    private static Drawable glyph(Context c, String key, boolean primary) {
+        return Pads.glyph(c, key, primary ? Look.onAccent(c) : Look.text(c),
+                primary ? Look.accent(c) : Look.sheet(c), 22);
     }
 
     /** The app's ready mark: a check in a round circle */
@@ -355,9 +374,9 @@ public final class JoinScreen extends FrameLayout {
         android.graphics.Bitmap bm = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888);
         android.graphics.Canvas cv = new android.graphics.Canvas(bm);
         android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-        p.setColor(Look.TAN);
+        p.setColor((Look.console(c) ? Look.accent(c) : Look.TAN));
         cv.drawCircle(size / 2f, size / 2f, size / 2f, p);
-        p.setColor(Look.ON_YELLOW);
+        p.setColor(Look.onAccent(c));
         p.setStyle(android.graphics.Paint.Style.STROKE);
         p.setStrokeWidth(size * 0.12f);
         p.setStrokeCap(android.graphics.Paint.Cap.ROUND);

@@ -1,6 +1,7 @@
 package dev.nxnative.android;
 
 import android.app.AlertDialog;
+import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
 import android.provider.DocumentsContract;
@@ -9,7 +10,9 @@ import android.widget.Toast;
 import java.io.File;
 import java.io.IOException;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 
 /**
  * A game's Export pack… and Import pack… (its Manage sheet), over PackZip. Export writes the game's pack as one stored zip (banana-pack-&lt;id&gt;-&lt;version&gt;.zip)
@@ -19,7 +22,7 @@ import java.util.Set;
  * game runs; Play waits while one works (busy).
  */
 final class PackUi {
-    static final int PICK_EXPORT = 40, PICK_IMPORT_ZIP = 41, PICK_IMPORT_DIR = 42;
+    static final int PICK_EXPORT = 40, PICK_IMPORT_ZIP = 41, PICK_IMPORT_DIR = 42, PICK_MOVE = 43;
     private static final Set<String> busy = new HashSet<>();
     private static Game pending;
 
@@ -34,7 +37,7 @@ final class PackUi {
 
     private static boolean ready(MainActivity a, Game g) {
         if (a.needAccess()) return false;
-        if (busy(g.titleId)) { a.error("An export or import of " + g.name + "'s pack is still working."); return false; }
+        if (busy(g.titleId)) { a.error("Another operation on " + g.name + "'s pack is still working."); return false; }
         if (SaveUi.gameRunning(a, g)) { a.error(g.name + " is running: stop it first (its in-game panel › Stop the game)."); return false; }
         return true;
     }
@@ -49,6 +52,19 @@ final class PackUi {
         }
         pending = g;
         a.pickFolder(PICK_EXPORT, "Pick the folder for the pack's .zip");
+    }
+
+    static boolean localPack(Context c, Game g) {
+        File source = new File(g.packDir);
+        File owned = new File(SaveStore.canon(AppStorage.packs(c)), g.titleId);
+        return g.titleId.matches("[0-9A-F]{16}") && owned.getPath().equals(SaveStore.canon(source))
+                && new File(source, "pack.tsv").isFile();
+    }
+
+    static void movePick(MainActivity a, Game g) {
+        if (!ready(a, g) || !localPack(a, g)) return;
+        pending = g;
+        a.pickFolder(PICK_MOVE, "Pick a shared folder for this pack");
     }
 
     static void importPick(MainActivity a, Game g) {
@@ -96,13 +112,84 @@ final class PackUi {
 
     /** MainActivity.onActivityResult: the folder picked for Export pack… or Import pack… */
     static boolean activityResult(MainActivity a, int request, File dir) {
-        if (request != PICK_EXPORT && request != PICK_IMPORT_DIR) return false;
+        if (request != PICK_EXPORT && request != PICK_IMPORT_DIR && request != PICK_MOVE) return false;
         Game g = pending;
         pending = null;
         if (g == null) return true;
         if (request == PICK_EXPORT) exportRun(a, g, dir);
+        else if (request == PICK_MOVE) moveRun(a, g, dir);
         else importRun(a, g, dir);
         return true;
+    }
+
+    private static void moveRun(MainActivity a, Game g, File dir) {
+        if (!ready(a, g)) return;
+        Context app = a.getApplicationContext();
+        run(a, g, "Moving " + g.name + "'s pack…", () -> {
+            File source = new File(g.packDir).getCanonicalFile();
+            File parent = dir.getCanonicalFile();
+            File volume = PackFind.volumeRoot(parent);
+            if (volume == null || SaveStore.inside(parent, new File(volume, "Android")))
+                throw new IOException("pick a shared folder such as Documents or a folder on an SD card");
+            checkMove(a, app, g, source);
+            Pack pack = Pack.read(source);
+            if (!g.titleId.equals(pack.titleId) || pack.simulated)
+                throw new IOException("this folder does not contain a playable pack for this game");
+            String problem = PackCheck.blocking(app, pack, new File(g.gameDir));
+            if (problem != null) throw new IOException(problem);
+            File shared = PackZip.copyForMove(source, parent, g.titleId);
+
+            // The copy is usable independently if the app stops before either preference is saved.
+            File retired = new File(source.getParentFile(), "." + g.titleId + "-moved-" + UUID.randomUUID());
+            synchronized (Game.class) {
+                List<Game> games = checkMove(a, app, g, source);
+                for (int i = 0; i < games.size(); i++) {
+                    Game item = games.get(i);
+                    if (item.titleId.equals(g.titleId))
+                        games.set(i, new Game(item.titleId, item.name, item.gameDir, shared.getPath(), item.used));
+                }
+                if (!Prefs.folderChecked(app, "pack_" + g.titleId, shared.getPath()) || !Game.saveChecked(app, games))
+                    throw new IOException("the shared copy is in " + shared + ", but the app could not save its new location. The original is still in place");
+                // Detach the old directory before deleting it. A new pack at the old path is never deleted.
+                if (!source.renameTo(retired)) return new File[] {shared, source};
+            }
+            SaveStore.deleteTree(retired);
+            return new File[] {shared, retired.exists() ? retired : null};
+        }, (result, error) -> {
+            if (a.isFinishing() || a.isDestroyed()) return;
+            if (error != null) {
+                a.error("The pack move did not finish: " + error);
+                return;
+            }
+            File[] paths = (File[]) result;
+            a.refresh();
+            String note = "In the other Peanuts app, use its pack folder picker and select this folder.\n\n" + paths[0];
+            if (paths[1] != null) note += "\n\nThe old copy could not be removed from " + paths[1];
+            new dev.peanuts.ui.Sheet(a).setTitle("Pack moved to shared storage").setMessage(note)
+                    .setPositiveButton("OK", null).show();
+        });
+    }
+
+    private static List<Game> checkMove(MainActivity a, Context app, Game g, File source) throws IOException {
+        if (!localPack(app, g)) throw new IOException("the app's local pack is no longer available");
+        if (SaveUi.gameRunning(app, g) || Ondevice.busy(a) || dev.peanuts.build.BuildPipeline.queueing()
+                || dev.peanuts.build.ModBuildPipeline.running() != 0)
+            throw new IOException("stop the game and finish or cancel active builds before moving the pack");
+        File remembered = Job.remembered(app);
+        if (remembered != null && remembered.isFile()) {
+            Job job = Job.read(remembered);
+            if (SaveStore.same(job.pack(), source) && !"done".equals(job.state()))
+                throw new IOException("finish or forget the Prepare job that writes to this pack");
+        }
+        List<Game> games = Game.load(app);
+        boolean found = false;
+        for (Game item : games) {
+            if (!item.titleId.equals(g.titleId)) continue;
+            if (!SaveStore.same(new File(item.packDir), source)) throw new IOException("a library entry uses another pack for this title");
+            found |= item.gameDir.equals(g.gameDir);
+        }
+        if (!found) throw new IOException("this game is no longer in the library");
+        return games;
     }
 
     private static long size(File f) {

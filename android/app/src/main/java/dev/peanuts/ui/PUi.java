@@ -102,6 +102,7 @@ public final class PUi {
     public static TextView chip(Context c, CharSequence s) {
         TextView t = text(c, s, 12, R.color.bn_text_2, 600);
         t.setBackground(ThemeParts.surface(c, ThemeParts.Part.PILL, col(c, R.color.bn_tint), dp(c, 999), 0, 0));
+        ConsoleMode.styleChip(t);
         t.setPadding(dp(c, 10), dp(c, 5), dp(c, 10), dp(c, 5));
         return t;
     }
@@ -246,6 +247,7 @@ public final class PUi {
         t.setGravity(Gravity.CENTER);
         t.setIncludeFontPadding(false);
         t.setBackground(ThemeParts.cover(c, round(col(c, R.color.bn_banana), ThemeParts.radius(c, ThemeParts.Part.COVER, dp(c, 16)), 0, 0), dp(c, 16)));
+        if (ConsoleMode.on(c)) t.setBackground(round(col(c, R.color.bn_banana), dp(c, 1), 0, 0));
         t.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         t.setLayoutParams(new LinearLayout.LayoutParams(dp(c, sizeDp), dp(c, sizeDp)));
         return t;
@@ -262,6 +264,12 @@ public final class PUi {
             @Override public void getOutline(View v, android.graphics.Outline o) { o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), ThemeParts.radius(c, ThemeParts.Part.COVER, dp(c, 16))); }
         });
         t.setClipToOutline(true);
+        if (ConsoleMode.on(c)) {
+            t.setOutlineProvider(new android.view.ViewOutlineProvider() {
+                @Override public void getOutline(View v, android.graphics.Outline o) { o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), dp(c, 1)); }
+            });
+            t.setClipToOutline(true);
+        }
     }
 
     // ---- Containers ----
@@ -273,6 +281,7 @@ public final class PUi {
         l.setBackground(ThemeParts.surface(c, ThemeParts.Part.CARD, col(c, R.color.bn_card), dp(c, 20), col(c, R.color.bn_card_stroke), dp(c, 1)));
         int p = dp(c, 18);
         l.setPadding(p, p, p, p);
+        ConsoleMode.styleCard(l);
         return l;
     }
 
@@ -280,6 +289,7 @@ public final class PUi {
     public static LinearLayout listCard(Context c) {
         LinearLayout l = card(c);
         l.setPadding(dp(c, 6), dp(c, 6), dp(c, 6), dp(c, 6));
+        ConsoleMode.styleListCard(l);
         return l;
     }
 
@@ -288,6 +298,7 @@ public final class PUi {
         LinearLayout l = new LinearLayout(c);
         l.setOrientation(LinearLayout.VERTICAL);
         l.setBackground(ThemeParts.surface(c, ThemeParts.Part.INNER, col(c, fillRes), dp(c, 16), 0, 0));
+        if (ConsoleMode.on(c)) l.setBackground(round(col(c, fillRes), dp(c, 4), col(c, R.color.bn_card_stroke), Math.max(1, dp(c, 1))));
         int p = dp(c, 14);
         l.setPadding(p, p, p, p);
         return l;
@@ -394,6 +405,7 @@ public final class PUi {
             h.addView(col, weight());
         }
         if (trailing != null) h.addView(trailing);
+        ConsoleMode.styleHeader(h);
         return h;
     }
 
@@ -412,6 +424,7 @@ public final class PUi {
             default: fill = Color.TRANSPARENT; break;
         }
         b.setBackground(ThemeParts.pressable(c, k == Kind.PRIMARY ? ThemeParts.Part.PRIMARY : ThemeParts.Part.BUTTON, fill, dp(c, radiusDp), stroke, stroke != 0 ? dp(c, 1.5f) : 0));
+        ConsoleMode.styleButton(b, k);
     }
 
     private static int textColor(Kind k) {
@@ -580,6 +593,7 @@ public final class PUi {
             value.setVisibility(View.GONE);   // shown by value(…) when there is one
             col.addView(value);
             view.addView(col, weight());
+            ConsoleMode.styleRow(view, tile);
         }
 
         public Setting chevron(Context c) {
@@ -610,6 +624,7 @@ public final class PUi {
             super(c);
             setOrientation(HORIZONTAL);
             setBackground(ThemeParts.surface(c, ThemeParts.Part.PILL, col(c, R.color.bn_tint), dp(c, 14), col(c, R.color.bn_card_stroke), dp(c, 1)));
+            if (ConsoleMode.on(c)) setBackground(round(col(c, R.color.bn_tint), dp(c, 4), col(c, R.color.bn_card_stroke), Math.max(1, dp(c, 1))));
             int p = dp(c, 3);
             setPadding(p, p, p, p);
             items = new TextView[labels.length];
@@ -640,6 +655,12 @@ public final class PUi {
                 items[i].setSelected(on);
             }
             ThemeParts.slide(this, items[k], ThemeParts.Part.PRIMARY, col(c, R.color.bn_banana), dp(c, 11));
+            if (ConsoleMode.on(c)) {
+                for (int i = 0; i < items.length; i++) {
+                    boolean on = i == k;
+                    items[i].setBackground(on ? round(col(c, R.color.bn_banana), dp(c, 3), 0, 0) : ripple(c, round(Color.TRANSPARENT, dp(c, 3), 0, 0)));
+                }
+            }
         }
     }
 

@@ -22,6 +22,7 @@ import java.util.List;
 import dev.nxnative.android.R;
 import dev.peanuts.PeanutsPrefs;
 import dev.peanuts.Screens;
+import dev.peanuts.ui.ConsoleMode;
 import dev.peanuts.ui.Feel;
 import dev.peanuts.ui.PUi;
 
@@ -43,16 +44,16 @@ public final class WhoPlaysActivity extends Activity {
 
     /**
      * Screens.startGame's question: true when the player is asked first (this page then starts the game), false when the game starts now, with the user the
-     * setting or the game's "Always" names already in the intent. Only a start without the app asks (FrontendLaunch's "frontend" extra: a home screen shortcut,
-     * a frontend); a start in the app plays as the user playing now
+     * setting or the game's "Always" names already in the intent. Console mode asks at Play as well as from shortcuts and frontends.
      */
     public static boolean ask(Activity launcher, Intent game) {
         if (game.hasExtra(WhoPlays.EXTRA)) return false;
         String tid = game.getStringExtra("title_id");
         if (tid == null) return false;
         List<UsersPort.User> users = UsersPort.list(launcher);
+        boolean chooseAtLaunch = ConsoleMode.on(launcher) || game.getBooleanExtra("frontend", false);
         WhoPlays.Decision d = WhoPlays.decide(ids(users), UsersPort.defaultUid(launcher), UsersPrefs.whoMode(launcher), UsersPrefs.always(launcher, tid),
-                UsersPrefs.last(launcher, tid), game.getBooleanExtra("frontend", false));
+                UsersPrefs.last(launcher, tid), chooseAtLaunch);
         if (!d.ask) {
             if (users.size() > 1) { game.putExtra(WhoPlays.EXTRA, d.uid); UsersPrefs.last(launcher, tid, d.uid); }
             return false;
@@ -69,6 +70,7 @@ public final class WhoPlaysActivity extends Activity {
      */
     public static void appOpened(Activity home, Intent launch) {
         if (launch == null || !Intent.ACTION_MAIN.equals(launch.getAction()) || !launch.hasCategory(Intent.CATEGORY_LAUNCHER) || !PeanutsPrefs.setupDone(home)) return;
+        if (ConsoleMode.on(home)) return;   // the Console question belongs to Play
         WhoPlays.Decision d = WhoPlays.atAppStart(ids(UsersPort.list(home)), UsersPort.defaultUid(home), UsersPrefs.whoMode(home));
         if (d.ask) home.startActivity(new Intent(home, WhoPlaysActivity.class).putExtra(WhoPlays.EXTRA, d.uid));
     }
@@ -105,7 +107,11 @@ public final class WhoPlaysActivity extends Activity {
         if (game != null) { tid = game.getStringExtra("title_id"); name = game.getStringExtra("name"); }
         picked = saved != null ? saved.getString("picked") : getIntent().getStringExtra(WhoPlays.EXTRA);
         users = UsersPort.list(this);
-        if (users.size() < 2) { finish(); return; }
+        if (users.size() < 2) {
+            if (game != null) Screens.startGame(this, new Intent(game).putExtra(WhoPlays.EXTRA, UsersPort.defaultUid(this)));
+            finish();
+            return;
+        }
         if (picked == null || find(picked) == null) picked = users.get(0).uid;
         boolean wide = getResources().getConfiguration().screenWidthDp >= 600;
         LinearLayout root = new LinearLayout(this);
@@ -120,14 +126,16 @@ public final class WhoPlaysActivity extends Activity {
         setContentView(root);
         bottom = new Bottom(this, inline);
         frame.addView(top(), new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        ConsoleMode.attachFooter(this, frame, frame.getChildAt(frame.getChildCount() - 1),
+                new String[][] {{"B", "Back"}, {"A", game == null ? "Continue" : "Play"}});
         bottom.set(Bottom.onSecondScreen(this) ? this::panel : null);   // one screen: the cards play on a tap, Always is under them
         dev.nxnative.android.PadFocus.watch(getWindow());   // a controller's focus frame, as on Home and in Settings
     }
 
     @Override protected void onSaveInstanceState(Bundle out) { super.onSaveInstanceState(out); out.putString("picked", picked); }
     // the peanuts drift while the question shows (Home's do between its onResume and onPause; a still picture otherwise), one background with the bottom half's
-    @Override protected void onStart() { super.onStart(); bottom.start(); if (bananas != null) bananas.setRunning(true); }
-    @Override protected void onStop() { if (bananas != null) bananas.setRunning(false); bottom.stop(); super.onStop(); }
+    @Override protected void onStart() { super.onStart(); if (bottom != null) bottom.start(); if (bananas != null) bananas.setRunning(true); }
+    @Override protected void onStop() { if (bananas != null) bananas.setRunning(false); if (bottom != null) bottom.stop(); super.onStop(); }
 
     // ---- The top screen: the users ----
 
@@ -137,7 +145,8 @@ public final class WhoPlaysActivity extends Activity {
         col.setGravity(Gravity.CENTER_HORIZONTAL);
         int p = PUi.dp(this, 26);
         col.setPadding(p, PUi.dp(this, 20), p, p);
-        col.addView(dev.peanuts.ui.Themes.badge(this, 52));   // the app's mark, as at the top of Home
+        boolean console = ConsoleMode.on(this);
+        col.addView(dev.peanuts.ui.Themes.badge(this, console ? 36 : 52));   // the app's mark, as at the top of Home
         TextView title = PUi.text(this, "Who's playing?", 26, R.color.bn_text, 800);
         title.setGravity(Gravity.CENTER);
         title.setAccessibilityHeading(true);
@@ -146,7 +155,8 @@ public final class WhoPlaysActivity extends Activity {
                 : (name != null ? name : "This game") + " keeps a save for each user.", 14, R.color.bn_text_2, 400);
         sub.setGravity(Gravity.CENTER);
         PUi.add(col, sub, 4, PUi.wrap());
-        TileGrid grid = new TileGrid(this, 140, 18, 8).centred();   // every user on the screen, in rows the width holds (two on a phone held upright): no card cut at the edge
+        TileGrid grid = new TileGrid(this, console ? 124 : 140, console ? 12 : 18, 8).centred();   // every user on the screen, in rows the width holds (two on a phone held upright): no card cut at the edge
+        if (console) grid.fixedWidth();
         grid.setClipChildren(false);   // the picked card is drawn a little larger than its place
         grid.setClipToPadding(false);
         col.setClipChildren(false);
@@ -163,7 +173,7 @@ public final class WhoPlaysActivity extends Activity {
         col.addView(grid, lp);
         alwaysHolder = new LinearLayout(this);
         alwaysHolder.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(getResources().getConfiguration().screenWidthDp >= 600 ? PUi.dp(this, 480) : ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         alp.topMargin = PUi.dp(this, 14);
         col.addView(alwaysHolder, alp);
         always();
@@ -176,7 +186,9 @@ public final class WhoPlaysActivity extends Activity {
     }
 
     private static GradientDrawable cardBg(Context c, boolean on) {
-        return PUi.round(PUi.col(c, R.color.bn_card), PUi.dp(c, 18), PUi.col(c, on ? R.color.bn_banana : R.color.bn_card_stroke), PUi.dp(c, on ? 2 : 1));
+        boolean console = ConsoleMode.on(c);
+        int border = on ? (console ? R.color.bn_accent : R.color.bn_banana) : R.color.bn_card_stroke;
+        return PUi.round(PUi.col(c, R.color.bn_card), PUi.dp(c, console ? 12 : 18), PUi.col(c, border), PUi.dp(c, on ? 2 : 1));
     }
 
     private View card(UsersPort.User u, int index) {
@@ -189,9 +201,13 @@ public final class WhoPlaysActivity extends Activity {
         c.setFocusable(true);
         c.setClickable(true);
         c.setContentDescription(u.name);
-        c.addView(UserFace.box(this, u.name, UserPictures.of(getFilesDir(), u.uid, index), 120, 14, true));   // the tile's width, as the Users page's cards
+        boolean console = ConsoleMode.on(this);
+        c.addView(UserFace.box(this, u.name, UserPictures.of(getFilesDir(), u.uid, index), console ? 92 : 120, console ? 10 : 14, true));   // the tile's width, as the Users page's cards
         TextView n = PUi.text(this, u.name, 18, R.color.bn_text, 700);
         n.setPadding(0, PUi.dp(this, 6), 0, 0);
+        n.setMaxLines(2);
+        n.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        n.setGravity(Gravity.CENTER);
         c.addView(n, PUi.wrap());
         c.addView(PUi.small(this, game == null ? UsersPage.savesText(UsersPage.saves(this, u.uid)) : hasSave(u.uid) ? "Has a save" : "No save yet"), PUi.wrap());
         cards.put(u.uid, c);
@@ -315,6 +331,10 @@ public final class WhoPlaysActivity extends Activity {
     }
 
     @Override public boolean onKeyDown(int code, KeyEvent e) {
+        if (ConsoleMode.on(this) && code == KeyEvent.KEYCODE_BUTTON_B) {
+            if (e.getRepeatCount() == 0) finish();
+            return true;
+        }
         if (code == KeyEvent.KEYCODE_BUTTON_A && getCurrentFocus() == null) { play(); return true; }
         return super.onKeyDown(code, e);
     }

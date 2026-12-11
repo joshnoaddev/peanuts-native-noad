@@ -247,6 +247,44 @@
         <item name="pnWarnTint">#FF3A2F1A</item>
     </style>
 
+    <!-- Console Dark: Switch-style charcoal ground with crisp cyan focus -->
+    <style name="PeanutsColors.ConsoleDark" parent="">
+        <item name="pnBg">#FF202535</item>
+        <item name="pnCard">#FF2C3549</item>
+        <item name="pnCardStroke">#FF495673</item>
+        <item name="pnTint">#FF35415B</item>
+        <item name="pnBanana">#FFBAC8FF</item>
+        <item name="pnBananaDeep">#FF9FAFED</item>
+        <item name="pnOnBanana">#FF19233D</item>
+        <item name="pnText">#FFFFFFFF</item>
+        <item name="pnText2">#FFBAC4D8</item>
+        <item name="pnAccent">#FFBAC8FF</item>
+        <item name="pnLeaf">#FF5FE08B</item>
+        <item name="pnOnLeaf">#FF0A2414</item>
+        <item name="pnDanger">#FFFF6B6B</item>
+        <item name="pnDangerTint">#FF4A2525</item>
+        <item name="pnWarnTint">#FF453B1E</item>
+    </style>
+
+    <!-- Console Light: Cool light ground with indigo focus -->
+    <style name="PeanutsColors.ConsoleLight" parent="">
+        <item name="pnBg">#FFEFF2FC</item>
+        <item name="pnCard">#FFFFFFFF</item>
+        <item name="pnCardStroke">#FFC3CBE2</item>
+        <item name="pnTint">#FFDFE5F5</item>
+        <item name="pnBanana">#FF364FA3</item>
+        <item name="pnBananaDeep">#FF293D83</item>
+        <item name="pnOnBanana">#FFFFFFFF</item>
+        <item name="pnText">#FF20283F</item>
+        <item name="pnText2">#FF4D5976</item>
+        <item name="pnAccent">#FF364FA3</item>
+        <item name="pnLeaf">#FF1F7A47</item>
+        <item name="pnOnLeaf">#FFFFFFFF</item>
+        <item name="pnDanger">#FFD92B3A</item>
+        <item name="pnDangerTint">#FFFCE4E6</item>
+        <item name="pnWarnTint">#FFFFF0CC</item>
+    </style>
+
     <!-- Custom (dev.peanuts.ui.CustomTheme) is two styles put on one after the other: a ground (the page, the cards, the text, Ready and the warnings) and
          an accent (the buttons and the focus), each accent in a version for the dark grounds and one for Light. Every pair keeps the app's contrast
          (peanuts/tests/test_themes.py checks all of them) -->

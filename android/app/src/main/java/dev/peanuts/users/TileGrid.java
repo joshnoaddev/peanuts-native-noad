@@ -14,7 +14,7 @@ import dev.peanuts.ui.PUi;
 public final class TileGrid extends ViewGroup {
     private final int min, gap, max;
     private int cols = 1, tile;
-    private boolean centred;
+    private boolean centred, fixed;
 
     public TileGrid(Context c, int minTileDp, int gapDp, int maxColumns) {
         super(c);
@@ -26,6 +26,9 @@ public final class TileGrid extends ViewGroup {
     /** A row with fewer tiles than columns goes in the middle, not to the start */
     public TileGrid centred() { centred = true; return this; }
 
+    /** Retain the specified tile width when a wider window can hold more columns. */
+    public TileGrid fixedWidth() { fixed = true; return this; }
+
     /** How many tiles of at least min a row of width holds, with gap between them: one at least, max at most */
     static int columns(int width, int min, int gap, int max) { return Math.max(1, Math.min(max, (width + gap) / (min + gap))); }
 
@@ -33,6 +36,7 @@ public final class TileGrid extends ViewGroup {
         int w = MeasureSpec.getSize(ws) - getPaddingLeft() - getPaddingRight();
         cols = columns(w, min, gap, max);
         tile = Math.max(0, (w - gap * (cols - 1)) / cols);
+        if (fixed) tile = Math.min(min, tile);
         int n = getChildCount(), h = 0;
         int across = MeasureSpec.makeMeasureSpec(tile, MeasureSpec.EXACTLY);
         for (int i = 0; i < n; i += cols) {
@@ -51,7 +55,11 @@ public final class TileGrid extends ViewGroup {
         int n = getChildCount(), y = getPaddingTop();
         for (int i = 0; i < n; i += cols) {
             int x = getPaddingLeft(), row = 0, end = Math.min(n, i + cols);
-            if (centred) x += (cols - (end - i)) * (tile + gap) / 2;
+            if (centred) {
+                int count = end - i;
+                int width = getWidth() - getPaddingLeft() - getPaddingRight();
+                x += (width - count * tile - (count - 1) * gap) / 2;
+            }
             for (int k = i; k < end; k++) {
                 View v = getChildAt(k);
                 v.layout(x, y, x + v.getMeasuredWidth(), y + v.getMeasuredHeight());

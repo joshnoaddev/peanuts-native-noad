@@ -204,9 +204,10 @@ public final class Library {
     private HomeShelf shelf;             // Row's and Carousel's strip, null in the other views
     private List<Cover> shelfCovers = Collections.emptyList();
     private LinearLayout facts;          // the chosen game's facts at the large cover
-    private LinearLayout stage;          // Row and Carousel: the strip and its facts, between the tabs and the key bar (stageBox)
+    private LinearLayout stage;          // Row, Carousel and Console: the strip and its facts, between the tabs and the key bar (stageBox)
     private boolean stageLocked;         // the stage holds the page at its top (stageBox; let go when even the least cover does not fit, fit)
-    private LinearLayout keyBar;         // Row and Carousel on a wide screen with a controller: what A and Y do, at the bottom as on a console's home
+    private LinearLayout keyBar;         // Row, Carousel and Console: what A and Y do, at the bottom as on a console's home
+    private ConsoleHome.ActionRow consoleActions;   // Console view: circular Peanuts shortcuts beneath the tile strip
     // ---- What a rebuild keeps (the grid is torn down and built again by every render that changes something) ----
     private String shown;   // the signature of what the box shows now (see render); null: build it again whatever it would be
     private final Map<String, View> keyed = new HashMap<>();   // the library's own focusable views by a key that outlives a rebuild ("cover:<title ID>", "chip:<filter>", "find", "hidden")
@@ -457,6 +458,24 @@ public final class Library {
         plainText(header);
         oneLine(header);
         Themes.markIn(header);   // the app's mark in the chosen theme
+        android.content.Context c = header.getContext();
+        Activity a = c instanceof Activity ? (Activity) c : null;
+        if (a != null) {
+            if (ConsoleMode.on(a)) {
+                header.removeAllViews();
+                header.addView(ConsoleMode.topStatusBar(a, () -> ConsoleMode.toggle(a)), PUi.fill());
+            } else {
+                for (int i = header.getChildCount() - 1; i >= 0; i--) {
+                    if (header.getChildAt(i) instanceof LinearLayout) {
+                        LinearLayout trail = (LinearLayout) header.getChildAt(i);
+                        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                        lp.setMarginEnd(PUi.dp(a, HEADER_GAP));
+                        trail.addView(ConsoleMode.modeButton(a), 0, lp);
+                        break;
+                    }
+                }
+            }
+        }
         return header;
     }
 
@@ -1376,7 +1395,7 @@ public final class Library {
             Motion.clear();
             if (lazy != null) { lazy.stop(); lazy = null; }
             tiles.clear(); keyed.clear(); coverOf.clear(); gridPos.clear(); showNow = Collections.emptyList(); shown = null; lastCells = 0; hadNote = false;
-            paneBox = null; chosenCell = null; gridInto = null; shelf = null; shelfCovers = Collections.emptyList(); facts = null; stage = null; keyBar = null; firstCover = null;
+            paneBox = null; chosenCell = null; gridInto = null; shelf = null; shelfCovers = Collections.emptyList(); facts = null; stage = null; keyBar = null; consoleActions = null; firstCover = null;
             stageBox(false);   // and what Home floats over its page: the name bar, the letter rail, the header's and the dock's buttons
             HomeDock.nameBar(frame(), null, null, null);
             LetterRail.show(frame(), null, 0, 0, null);
@@ -1461,7 +1480,7 @@ public final class Library {
         lostKey = null; restoreKey = null;   // the removal above is not a focus lost to restore at the next rebuild
         buildStatus = null; buildBody = null; buildPct = null; buildBar = null; buildGoOn = null; coverPill = null; coverMark = null; coverWords = null; factsBuild = null;
         firstCover = null;
-        shelf = null; shelfCovers = Collections.emptyList(); facts = null; stage = null; keyBar = null;
+        shelf = null; shelfCovers = Collections.emptyList(); facts = null; stage = null; keyBar = null; consoleActions = null;
         stageBox(false);   // shelf() takes the window's height for Row and Carousel again
         HomeDock.nameBar(frame(), null, null, null);
         if (ondeviceCard != null && ondeviceCard.getParent() instanceof ViewGroup) ((ViewGroup) ondeviceCard.getParent()).removeView(ondeviceCard);
@@ -2646,9 +2665,12 @@ public final class Library {
      */
     private void shelf(List<Row> show) {
         if (show.isEmpty()) return;
-        boolean carousel = view == HomeViews.CAROUSEL, upright = heightDp() > widthDp(), beside = !upright && !carousel;   // Row on a wide screen: the name over the small covers
-        int content = Math.min(widthDp(), 900) - 40;
-        int big = HomeViews.bigCover(view, content, heightDp(), upright, HomeViews.below(view, dual)), small = Math.round(smallFor(PUi.dp(a, big), beside) / a.getResources().getDisplayMetrics().density);
+        boolean carousel = view == HomeViews.CAROUSEL, console = view == HomeViews.CONSOLE, upright = heightDp() > widthDp(), beside = !upright && !carousel && !console;   // Row on a wide screen: the name over the small covers
+        boolean cm = console && ConsoleMode.on(a);
+        int content = cm ? widthDp() - (widthDp() >= 900 ? 72 : 40) : Math.min(widthDp(), 900) - 40;
+        int big = HomeViews.bigCover(view, content, heightDp(), upright, HomeViews.below(view, dual));
+        int consoleGap = 16;
+        int small = Math.round(smallFor(PUi.dp(a, big), beside) / a.getResources().getDisplayMetrics().density);
         List<Cover> ks = new ArrayList<>();
         List<View> views = new ArrayList<>();
         List<String> ids = new ArrayList<>();
@@ -2663,7 +2685,7 @@ public final class Library {
         shelfCovers = ks;
         int at = HomeViews.indexOf(ids, chosenId);
         HomeShelf[] made = new HomeShelf[1];
-        HomeShelf sh = new HomeShelf(a, carousel, new HomeShelf.Listener() {
+        HomeShelf sh = new HomeShelf(a, view, new HomeShelf.Listener() {
             @Override public void chosen(int i, boolean byUser) {
                 if (shelf != made[0] || i < 0 || i >= ks.size()) return;
                 Cover k = ks.get(i);
@@ -2682,7 +2704,8 @@ public final class Library {
         });
         made[0] = sh;
         shelf = sh;
-        sh.set(views, at, PUi.dp(a, big), PUi.dp(a, small), PUi.dp(a, carousel ? 16 : 14));
+        sh.setId(View.generateViewId());
+        sh.set(views, at, PUi.dp(a, big), PUi.dp(a, small), PUi.dp(a, console ? 14 : carousel ? 16 : 14));
         chosenId = ids.get(at);
         sh.setFocusedByDefault(true);   // a controller's first focus on Home: the strip (homeHeader)
         if (firstCover == null) firstCover = sh;
@@ -2693,6 +2716,7 @@ public final class Library {
                 ks.get(sh.chosen()).second().run();
                 return true;
             }
+            if (code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT) return false;   // HomeShelf.onKeyDown plays TICK / EDGE accurately for the strip
             return shoulders.onKey(v, code, ev);
         });
         facts = new LinearLayout(a);
@@ -2705,7 +2729,21 @@ public final class Library {
         LinearLayout.LayoutParams stl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
         if (box.getChildCount() > 0) stl.topMargin = PUi.dp(a, 8);
         box.addView(stage, stl);
-        if (beside) {
+        if (console) {
+            PUi.add(stage, facts, 0);
+            PUi.add(stage, sh, 10);
+            consoleActions = new ConsoleHome.ActionRow(a,
+                    () -> findPressed(docked()),
+                    () -> BuildsPage.open(a, null),
+                    () -> a.startActivity(new android.content.Intent(a, dev.peanuts.CatalogActivity.class)),
+                    () -> dev.peanuts.controllers.ControllersActivity.open(a),
+                    () -> ThemePage.open(a),
+                    () -> BottomScreen.toSettings());
+            consoleActions.wireUp(sh.getId(), shoulders);
+            sh.setNextFocusDownId(consoleActions.firstButton().getId());
+            PUi.add(stage, consoleActions, consoleGap);
+            factsKeys = null;
+        } else if (beside) {
             FrameLayout f = new FrameLayout(a);
             f.setClipChildren(false);
             f.addView(sh, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -2720,11 +2758,11 @@ public final class Library {
             PUi.add(stage, facts, 12);
             factsKeys = facts;
         }
-        if (!docked() && Pads.connected(a)) {   // a wide screen with a controller: what the keys do, at the bottom, as a console's home says it
+        if (console || (!docked() && Pads.connected(a))) {   // Console always shows its footer; Row/Carousel show it on a wide screen with a controller
             keyBar = new LinearLayout(a);
             keyBar.setOrientation(LinearLayout.HORIZONTAL);
-            keyBar.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
-            keyBar.setMinimumHeight(PUi.dp(a, 40));
+            keyBar.setGravity(console ? Gravity.CENTER_VERTICAL : Gravity.CENTER_VERTICAL | Gravity.END);
+            keyBar.setMinimumHeight(PUi.dp(a, console ? 48 : 40));
             keyBar.setBackground(keyBarLine());
             LinearLayout.LayoutParams klp = PUi.fill();
             klp.topMargin = PUi.dp(a, 8);
@@ -2732,7 +2770,9 @@ public final class Library {
         }
         unclip(sh);
         fillFacts(ks.get(at));
-        fit(sh, view, beside, upright ? big : Math.round(content * (carousel ? 0.34f : 0.36f)));
+        int widest = console ? HomeViews.CONSOLE_COVER_DP
+                : upright ? big : Math.round(content * (carousel ? 0.34f : 0.36f));
+        fit(sh, view, beside, widest);
     }
 
     /**
@@ -2750,7 +2790,10 @@ public final class Library {
             @Override public void onGlobalLayout() {
                 if (vto.isAlive()) vto.removeOnGlobalLayoutListener(this);
                 if (shelf != sh || stage != st || st == null || view != forView || facts == null || sh.count() == 0 || st.getHeight() == 0) return;
-                int under = beside ? (factsKeys == null || factsKeys.getChildCount() == 0 ? 0 : factsKeys.getHeight() + PUi.dp(a, 10)) : facts.getHeight() + PUi.dp(a, 12);
+                int under = forView == HomeViews.CONSOLE
+                        ? facts.getHeight() + PUi.dp(a, 10) + (consoleActions != null ? consoleActions.getHeight() + ((LinearLayout.LayoutParams) consoleActions.getLayoutParams()).topMargin : 0)
+                        : beside ? (factsKeys == null || factsKeys.getChildCount() == 0 ? 0 : factsKeys.getHeight() + PUi.dp(a, 10))
+                        : facts.getHeight() + PUi.dp(a, 12);
                 android.widget.ScrollView pg = page();
                 if (pg != null && pg.getScrollY() != 0) pg.scrollTo(0, 0);   // a focus before this layout may have moved it
                 // the stage's room is what the window leaves under its top, not the stage's own height: the page measures its content unbounded, so a
@@ -2762,13 +2805,15 @@ public final class Library {
                     st.getLocationInWindow(s);
                     int keys = keyBar != null && keyBar.getParent() != null ? keyBar.getHeight() + PUi.dp(a, 8) : 0;
                     int avail = pg.getHeight() - pg.getPaddingBottom() - keys - (s[1] - p[1]);
-                    if (avail > 0) stH = Math.min(stH, avail);
+                    if (avail > 0 || forView == HomeViews.CONSOLE) stH = Math.min(stH, Math.max(0, avail));
                 }
                 int room = stH - under - PUi.dp(a, 12);   // a little air above and below the strip (its focus frame grows into it)
-                int big = HomeViews.stageCover(room, PUi.dp(a, widest), PUi.dp(a, LEAST));
-                if (room < PUi.dp(a, LEAST) && pg != null && stageLocked) {   // large type in a low window: even the least cover leaves no room, so the page
+                int min = PUi.dp(a, forView == HomeViews.CONSOLE ? HomeViews.CONSOLE_COVER_DP : LEAST);
+                int big = HomeViews.stageCover(room, PUi.dp(a, widest), min);
+                if (room < min && pg != null && stageLocked) {   // let short windows scroll without shrinking Console's covers
                     pg.setOnScrollChangeListener(null);                    // scrolls again and nothing is out of reach
                     stageLocked = false;
+                    if (forView == HomeViews.CONSOLE) pg.setVerticalScrollBarEnabled(true);
                 }
                 if (Math.abs(big - sh.getHeight()) <= PUi.dp(a, 4)) return;
                 int small = smallFor(big, beside);
@@ -2794,6 +2839,25 @@ public final class Library {
         if (pg != null && !docked()) {   // a wide screen: the page stays at its top (a rounding's pixel, a swipe on the strip); upright the dock follows the scroll (HomeDock.follow)
             if (on) { pg.setOnScrollChangeListener((v, x, y, ox, oy) -> { if (y != 0) v.scrollTo(0, 0); }); pg.scrollTo(0, 0); }
             else pg.setOnScrollChangeListener(null);
+            boolean fullConsole = on && ConsoleMode.on(a) && view == HomeViews.CONSOLE;
+            pg.setVerticalScrollBarEnabled(!fullConsole);
+            FrameLayout fr = frame();
+            View scrim = fr != null && fr.indexOfChild(pg) + 1 < fr.getChildCount() ? fr.getChildAt(fr.indexOfChild(pg) + 1) : null;
+            View finalScrim = scrim != null && scrim.getClass() == View.class ? scrim : null;
+            pg.setOnApplyWindowInsetsListener((v, in) -> {
+                android.graphics.Insets i = in.getInsets(android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.displayCutout());
+                int w = a.getResources().getDisplayMetrics().widthPixels;
+                int screenW = a.getResources().getConfiguration().screenWidthDp;
+                int gutter = PUi.dp(a, screenW < 360 ? 16 : fullConsole && screenW >= 900 ? 36 : 20);
+                int side = fullConsole ? gutter : Math.max(gutter, (w - i.left - i.right - PUi.dp(a, 900)) / 2);
+                v.setPadding(side + i.left, i.top + PUi.dp(a, 8), side + i.right, i.bottom + PUi.dp(a, 24));
+                if (finalScrim != null && finalScrim.getLayoutParams() != null) {
+                    finalScrim.getLayoutParams().height = i.top;
+                    finalScrim.requestLayout();
+                }
+                return in;
+            });
+            pg.requestApplyInsets();
         }
         stageLocked = on && pg != null && !docked();
         LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) box.getLayoutParams();
@@ -2807,7 +2871,7 @@ public final class Library {
 
     /** The key bar's hairline at its top, across the page as a console's footer */
     private Drawable keyBarLine() {
-        int c = (PUi.col(a, R.color.bn_text_2) & 0x00FFFFFF) | 0x40000000;
+        int c = (PUi.col(a, R.color.bn_text_2) & 0x00FFFFFF) | (view == HomeViews.CONSOLE ? 0x70000000 : 0x40000000);
         GradientDrawable line = new GradientDrawable();
         line.setColor(c);
         android.graphics.drawable.LayerDrawable d = new android.graphics.drawable.LayerDrawable(new Drawable[] {line});
@@ -2819,6 +2883,7 @@ public final class Library {
     /** The key bar: a key's glyph and its word, the way a console's footer names them; a finger can tap it too */
     private void keyHint(String key, String word, Runnable r, boolean heavy) {
         if (keyBar == null || word == null || r == null) return;
+        boolean compact = view == HomeViews.CONSOLE && compactConsoleFooter();
         LinearLayout h = PUi.row(a);
         h.setGravity(Gravity.CENTER_VERTICAL);
         h.setPadding(PUi.dp(a, 10), PUi.dp(a, 6), PUi.dp(a, 10), PUi.dp(a, 6));
@@ -2826,14 +2891,20 @@ public final class Library {
         g.setImageDrawable(BottomScreen.keyGlyph(a, key, 22));
         h.addView(g, new LinearLayout.LayoutParams(PUi.dp(a, 22), PUi.dp(a, 22)));
         TextView t = PUi.text(a, word, 15, R.color.bn_text, 600);
-        t.setSingleLine(true);
-        LinearLayout.LayoutParams tl = PUi.wrap();
-        tl.leftMargin = PUi.dp(a, 8);
+        t.setMaxLines(compact ? 2 : 1);
+        t.setEllipsize(TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams tl = compact ? PUi.weight() : PUi.wrap();
+        tl.setMarginStart(PUi.dp(a, 8));
         h.addView(t, tl);
         h.setOnClickListener(v -> { Haptics.play(v, heavy ? Haptics.Word.HEAVY : Haptics.Word.CLICK); r.run(); });
         h.setFocusable(false);   // the strip has the controller: these are its keys
         h.setContentDescription(word);
-        keyBar.addView(h, PUi.wrap());
+        if (compact) h.setMinimumHeight(PUi.dp(a, 44));
+        keyBar.addView(h, compact ? PUi.weight() : PUi.wrap());
+    }
+
+    private boolean compactConsoleFooter() {
+        return widthDp() < 460 * a.getResources().getConfiguration().fontScale;
     }
 
     /** The strip's covers show to the window's edges: its parents up to the page's scroll view do not cut them at the gutter */
@@ -2853,18 +2924,28 @@ public final class Library {
         facts.removeAllViews();
         if (factsKeys != null && factsKeys != facts) factsKeys.removeAllViews();
         factsBuild = null;
-        boolean carousel = view == HomeViews.CAROUSEL, upright = heightDp() > widthDp();
+        boolean carousel = view == HomeViews.CAROUSEL, console = view == HomeViews.CONSOLE, upright = heightDp() > widthDp();
         int along = carousel ? Gravity.CENTER_HORIZONTAL : Gravity.START;
         facts.setGravity(along);
         String p = k.primaryLabel(), q = k.secondLabel();
         Runnable primary = k.tap, second = k.secondAction();
         if (keyBar != null) {   // the console's footer: what A and Y do for this game
             keyBar.removeAllViews();
-            keyHint("A", p, primary, k.plays);
-            keyHint("Y", q, second, false);
+            if (console) {
+                if (!compactConsoleFooter()) {
+                    keyBar.addView(ConsoleHome.footerLeft(a), PUi.wrap());
+                    keyBar.addView(PUi.spacer(a));
+                }
+                keyHint("Y", q, second, false);
+                keyHint("A", p, primary, k.plays);
+            } else {
+                keyHint("A", p, primary, k.plays);
+                keyHint("Y", q, second, false);
+            }
         }
-        TextView n = PUi.text(a, k.name, upright ? 24 : dual ? 18 : 21, R.color.bn_text, 800);
-        n.setMaxLines(upright ? 2 : 1);   // a wide screen's stage keeps its height whatever the name
+        TextView n = PUi.text(a, k.name, console ? (upright ? 20 : 21) : upright ? 24 : dual ? 18 : 21,
+                R.color.bn_text, console ? 700 : 800);
+        n.setMaxLines(console || !upright ? 1 : 2);   // a wide screen's stage keeps its height whatever the name
         n.setEllipsize(TextUtils.TruncateAt.END);
         n.setGravity(along);
         n.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);   // the strip says it
@@ -2880,7 +2961,7 @@ public final class Library {
             ok.setElevation(0);
             line.addView(ok, olp);
         }
-        TextView sw = PUi.text(a, k.state, 15, k.stateColor, 600);
+        TextView sw = PUi.text(a, k.state, console ? 13 : 15, console ? R.color.bn_text_2 : k.stateColor, console ? 500 : 600);
         sw.setSingleLine(true);
         sw.setEllipsize(TextUtils.TruncateAt.END);
         line.addView(sw, PUi.wrap());
@@ -2902,7 +2983,7 @@ public final class Library {
 
         if (e != null && e.ms > 0) {   // the play time, the numbers bold: its own line upright, on the state's line on a wide screen (room is in height there)
             TextView pt = playText(e);
-            if (upright) {
+            if (upright && !console) {
                 pt.setGravity(along);
                 LinearLayout.LayoutParams plp = PUi.wrap();
                 plp.topMargin = PUi.dp(a, 4);
@@ -2916,6 +2997,7 @@ public final class Library {
             }
         }
 
+        if (console) return;   // Console always uses the bottom keyBar instead of duplicating large buttons above the action row
         if (p == null && q == null) return;
         if (upright) {   // a phone upright: Play and Game page under the facts, as large buttons
             View pb = null, qb = null;
@@ -2969,6 +3051,7 @@ public final class Library {
 
     /** The small covers beside the large one; where the facts stand beside it (Row on one wide screen) they leave those facts two lines of room above them */
     private int smallFor(int big, boolean beside) {
+        if (view == HomeViews.CONSOLE) return big;
         int small = Math.round(big * (view == HomeViews.CAROUSEL ? 0.69f : 0.67f));
         return beside ? Math.max(Math.round(big * 0.45f), Math.min(small, big - PUi.dp(a, 70))) : small;
     }
@@ -3027,8 +3110,14 @@ public final class Library {
             headerTools.show(a, find, view, canBuildAll && !docked, several);
             spaceHeader();
         }
+        boolean cm = ConsoleMode.on(a);
+        if (cm && headerTools != null) {
+            headerTools.row.setVisibility(View.GONE);
+            headerTools.buildAll.setVisibility(View.GONE);
+            spaceHeader();
+        }
         FrameLayout f = frame();
-        HomeDock d = docked && any && f != null ? HomeDock.in(f) : HomeDock.of(f);
+        HomeDock d = !cm && docked && any && f != null ? HomeDock.in(f) : HomeDock.of(f);
         if (d == null) return;
         if (d != dockOwner) {   // a new page, a new dock: its own buttons
             dockOwner = d;
@@ -3036,7 +3125,8 @@ public final class Library {
             d.buttons(dockTools.find, dockTools.sort, dockTools.view, dockTools.buildAll);
         }
         d.shown(docked && any);
-        if (docked && any) { dockTools.show(a, find, view, canBuildAll, several); d.follow(page()); }
+        if (cm) d.shown(false);
+        else if (docked && any) { dockTools.show(a, find, view, canBuildAll, several); d.follow(page()); }
     }
 
     /** A phone upright: room under the last row for the dock, so nothing stays under it */

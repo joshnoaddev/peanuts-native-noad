@@ -9,17 +9,28 @@ package dev.peanuts.ui;
 final class PadGlyphs {
     private PadGlyphs() {}
 
-    static final int LETTERS = 0, PLAYSTATION = 1;
+    static final int LETTERS = 0, PLAYSTATION = 1, XBOX = 2;
 
     /** Sony's USB vendor ID: DualShock 4 and DualSense, wired and over Bluetooth */
     private static final int SONY = 0x054c;
 
-    /** The glyph family of a pad by its USB vendor ID (0 or unknown: letters) */
-    static int styleOf(int vendorId) { return vendorId == SONY ? PLAYSTATION : LETTERS; }
+    /** Resolve the pad even when a handheld's controller service reports its own USB vendor. */
+    static int styleOf(int vendorId, String deviceName) {
+        String name = deviceName == null ? "" : deviceName.toLowerCase(java.util.Locale.ROOT);
+        if (vendorId == SONY || name.contains("dualsense") || name.contains("dualshock")
+                || name.contains("playstation")) return PLAYSTATION;
+        if (vendorId == 0x045e || name.contains("xbox")) return XBOX;
+        return LETTERS;
+    }
 
     /** What a key is drawn as in a style: "cross", "circle", "square", "triangle", or the key's own letters */
     static String shape(int style, String key) {
-        if (style != PLAYSTATION || key == null) return key;
+        if (key == null) return null;
+        if (style == XBOX) {
+            if ("L".equals(key)) return "LB";
+            if ("R".equals(key)) return "RB";
+        }
+        if (style != PLAYSTATION) return key;
         switch (key) {
             case "A": return "cross";
             case "B": return "circle";

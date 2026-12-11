@@ -134,7 +134,12 @@ public class Sheet extends AlertDialog.Builder {
         AlertDialog d = create();
         d.show();
         Window w = d.getWindow();
-        if (w != null) dev.nxnative.android.PadFocus.watch(w);
+        if (w != null) {
+            dev.nxnative.android.PadFocus.watch(w);
+            if (ConsoleMode.on(d.getContext())) {
+                w.setBackgroundDrawable(PUi.round(PUi.col(d.getContext(), R.color.bn_card), PUi.dp(d.getContext(), 6), PUi.col(d.getContext(), R.color.bn_card_stroke), Math.max(1, PUi.dp(d.getContext(), 1))));
+            }
+        }
         ListView l = d.getListView();
         if (l != null) l.setSelector(dev.nxnative.android.PadFocus.frame(d.getContext()));
         View f = d.getCurrentFocus();
@@ -169,6 +174,10 @@ public class Sheet extends AlertDialog.Builder {
         t.setEllipsize(TextUtils.TruncateAt.END);
         t.setAccessibilityHeading(true);
         t.setPadding(dp(c, SIDE), dp(c, TOP), dp(c, SIDE), dp(c, list ? TITLE_GAP / 2 : TITLE_GAP));   // a list's items bring their own room
+        if (ConsoleMode.on(c)) {
+            t.setPadding(dp(c, SIDE), dp(c, TOP), dp(c, SIDE), dp(c, 14));
+            t.setBackground(ConsoleMode.bottomHairline(c, android.graphics.Color.TRANSPARENT));
+        }
         return t;
     }
 
@@ -193,6 +202,7 @@ public class Sheet extends AlertDialog.Builder {
     /** The buttons' row: their words on the title's edge, a little room above, the panel's room under them */
     private static void buttonRow(AlertDialog d) {
         Context c = d.getContext();
+        boolean cm = ConsoleMode.on(c);
         Button any = null;
         for (int w : new int[] {AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE, AlertDialog.BUTTON_NEUTRAL}) {
             Button b = d.getButton(w);
@@ -200,9 +210,17 @@ public class Sheet extends AlertDialog.Builder {
             b.setMinHeight(dp(c, 48));
             b.setMinimumHeight(dp(c, 48));
             b.setPadding(dp(c, 8), 0, dp(c, 8), 0);
+            if (cm) {
+                b.setBackground(PUi.ripple(c, PUi.round(android.graphics.Color.TRANSPARENT, dp(c, 4), 0, 0)));
+                b.setTextColor(PUi.col(c, w == AlertDialog.BUTTON_POSITIVE ? R.color.bn_accent : R.color.bn_text));
+            }
             if (b.getVisibility() == View.VISIBLE) any = b;
         }
-        if (any != null && any.getParent() instanceof ViewGroup) ((ViewGroup) any.getParent()).setPadding(dp(c, SIDE - 8), dp(c, 4), dp(c, SIDE - 8), dp(c, 12));
+        if (any != null && any.getParent() instanceof ViewGroup) {
+            ViewGroup bar = (ViewGroup) any.getParent();
+            bar.setPadding(dp(c, SIDE - 8), dp(c, cm ? 8 : 4), dp(c, SIDE - 8), dp(c, 12));
+            if (cm) bar.setBackground(ConsoleMode.topHairline(c, android.graphics.Color.TRANSPARENT));
+        }
         ListView l = d.getListView();
         if (l != null && any == null) { l.setPadding(0, 0, 0, dp(c, 12)); l.setClipToPadding(false); }
     }

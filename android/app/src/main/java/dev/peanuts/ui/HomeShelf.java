@@ -18,12 +18,12 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Row's and Carousel's strip of covers (HomeViews): every game's cover, the chosen one large, the others small beside it. Row keeps the chosen one at the
- * left edge, the next ones after it; Carousel keeps it in the middle, its neighbours looking in at the edges. One focusable view for a controller: left and
- * right choose the game before or after it (the covers glide, 150 ms in Row, 200 ms in Carousel; a fade under reduced motion), A is the cover's tap, up and
- * down leave the strip. A finger swipes it (a drag follows the finger, a flick carries on, it settles on a game, never past the ends); a tap on another
- * cover chooses it, a tap on the chosen one is its tap (Play, the sheet), a long press its second action. Covers move by their translation and scale only:
- * a move lays nothing out. TalkBack reads the chosen game and scrolls with its gestures.
+ * Row's, Carousel's and Console's strip of covers (HomeViews): every game's cover in one strip. Row and Carousel show the chosen one large and the others
+ * small beside it (Row at the left edge, Carousel in the middle); Console shows uniform square tiles with a pulsing focus border. One focusable view for a
+ * controller: left and right choose the game before or after it (the covers glide, 150 ms in Row/Console, 200 ms in Carousel; a fade under reduced motion),
+ * A is the cover's tap, up and down leave the strip. A finger swipes it (a drag follows the finger, a flick carries on, it settles on a game, never past the
+ * ends); a tap on another cover chooses it, a tap on the chosen one is its tap (Play, the sheet), a long press its second action. Covers move by their
+ * translation and scale only: a move lays nothing out. TalkBack reads the chosen game and scrolls with its gestures.
  */
 final class HomeShelf extends ViewGroup implements FocusGlide.Part {
     /** What the strip tells its owner (Library) */
@@ -36,7 +36,7 @@ final class HomeShelf extends ViewGroup implements FocusGlide.Part {
         CharSequence describe(int index);
     }
 
-    private final boolean carousel;
+    private final int mode;
     private final Listener listener;
     private final List<View> covers = new ArrayList<>();
     private int big, small, gap;
@@ -44,6 +44,8 @@ final class HomeShelf extends ViewGroup implements FocusGlide.Part {
     private float pos;   // the strip's place in games: sel when it rests, fractional while it moves
     private ValueAnimator settle;
     private Drawable frame;   // the app's focus frame (PadFocus puts it on the focused view as its foreground): drawn round the chosen cover, not the strip
+    private ConsoleHome.PulseBorder pulse;
+    private Runnable onPlace;
     private final android.graphics.Rect fr = new android.graphics.Rect();
     private final int slop, minFling;
     private VelocityTracker tracker;
@@ -52,9 +54,9 @@ final class HomeShelf extends ViewGroup implements FocusGlide.Part {
     private final Runnable longPress;
     private final int[] at = new int[2];
 
-    HomeShelf(Context c, boolean carousel, Listener l) {
+    HomeShelf(Context c, int mode, Listener l) {
         super(c);
-        this.carousel = carousel;
+        this.mode = mode;
         listener = l;
         setFocusable(true);
         setFocusableInTouchMode(false);
@@ -107,6 +109,13 @@ final class HomeShelf extends ViewGroup implements FocusGlide.Part {
     }
     int count() { return covers.size(); }
     View cover(int i) { return i >= 0 && i < covers.size() ? covers.get(i) : null; }
+    void setOnPlace(Runnable r) { onPlace = r; }
+
+    float chosenCenterX() {
+        if (covers.isEmpty()) return 0f;
+        View v = covers.get(sel);
+        return v.getLeft() + v.getTranslationX() + (big * v.getScaleX()) / 2f;
+    }
 
     /** Chooses a game: glides there (animate), else jumps; byUser tells the listener a person did it */
     void choose(int i, boolean animate, boolean byUser) {
@@ -117,7 +126,7 @@ final class HomeShelf extends ViewGroup implements FocusGlide.Part {
         if (settle != null) settle.cancel();
         if (animate && Motion.on() && Math.abs(pos - i) > 0.001f) {
             settle = ValueAnimator.ofFloat(pos, i);
-            settle.setDuration(carousel ? 200 : 150);
+            settle.setDuration(mode == HomeViews.CAROUSEL ? 200 : 150);
             settle.setInterpolator(Motion.OUT);
             settle.addUpdateListener(x -> { pos = (float) x.getAnimatedValue(); place(); });
             settle.start();
@@ -143,17 +152,34 @@ final class HomeShelf extends ViewGroup implements FocusGlide.Part {
     }
 
     @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
-        int left = carousel ? (getWidth() - big) / 2 : 0;
+        int left = mode == HomeViews.CAROUSEL ? (getWidth() - big) / 2 : 0;
         for (View v : covers) v.layout(left, 0, left + big, big);
         place();
     }
 
-    /** Each cover's place for pos: size, then where (Row: bottoms in a line, Carousel: centres); covers far off the screen are not drawn */
+    /** Each cover's place for pos: size, then where (Row: bottoms in a line, Carousel: centres, Console: uniform tiles); covers far off the screen are not drawn */
     private void place() {
         int w = getWidth();
         if (w == 0 || big == 0) return;
         getLocationInWindow(at);
         float screenLeft = -at[0], screenRight = screenLeft + getRootView().getWidth();
+        if (mode == HomeViews.CONSOLE) {
+            float scroll = HomeViews.consoleScroll(pos, covers.size(), big, gap, w);
+            for (int i = 0; i < covers.size(); i++) {
+                View v = covers.get(i);
+                v.setPivotX(0); v.setPivotY(0);
+                float x0 = i * (big + gap) - scroll;
+                v.setTranslationX(x0);
+                v.setScaleX(1f); v.setScaleY(1f);
+                v.setAlpha(1f);
+                boolean on = x0 + big > screenLeft - big && x0 < screenRight + big;
+                v.setVisibility(on ? VISIBLE : INVISIBLE);
+            }
+            invalidate();
+            if (onPlace != null) onPlace.run();
+            return;
+        }
+        boolean carousel = mode == HomeViews.CAROUSEL;
         for (int i = 0; i < covers.size(); i++) {
             View v = covers.get(i);
             float d = i - pos, s = HomeViews.size(d, big, small), k = s / big;
@@ -173,6 +199,7 @@ final class HomeShelf extends ViewGroup implements FocusGlide.Part {
             v.setVisibility(on ? VISIBLE : INVISIBLE);
         }
         invalidate();
+        if (onPlace != null) onPlace.run();
     }
 
     /** The app's focus frame (PadFocus.watch sets it as the focused view's foreground) is kept, and drawn round the chosen cover instead of the strip */
@@ -185,7 +212,7 @@ final class HomeShelf extends ViewGroup implements FocusGlide.Part {
 
     @Override public Drawable getForeground() { return frame; }
 
-    @Override protected boolean verifyDrawable(Drawable who) { return who == frame || super.verifyDrawable(who); }
+    @Override protected boolean verifyDrawable(Drawable who) { return who == frame || who == pulse || super.verifyDrawable(who); }
 
     /** The gliding ring (a theme's parts, FocusGlide) goes round the chosen cover, as the frame below does */
     @Override public boolean focusRect(RectF out) {
@@ -196,12 +223,44 @@ final class HomeShelf extends ViewGroup implements FocusGlide.Part {
         return true;
     }
 
-    @Override public float focusRadius() { return ThemeParts.radius(getContext(), ThemeParts.Part.COVER, PUi.dp(getContext(), 16)); }
+    @Override public float focusRadius() {
+        return mode == HomeViews.CONSOLE ? PUi.dp(getContext(), 1) : ThemeParts.radius(getContext(), ThemeParts.Part.COVER, PUi.dp(getContext(), 16));
+    }
 
     /** The frame round the chosen cover, 4 dp outside it (as a grid cover's), while a controller is on the strip */
     @Override protected void dispatchDraw(Canvas c) {
+        int save = c.save();
+        if (mode == HomeViews.CONSOLE) {
+            int edge = PUi.dp(getContext(), 4);
+            c.clipRect(-edge, -edge, getWidth() + edge, getHeight() + edge);
+        }
+        drawCovers(c);
+        c.restoreToCount(save);
+    }
+
+    private void drawCovers(Canvas c) {
         super.dispatchDraw(c);
-        if (frame == null || !isFocused() || isInTouchMode() || covers.isEmpty()) return;
+        if (covers.isEmpty()) return;
+        if (mode == HomeViews.CONSOLE) {
+            if (isFocused() || isInTouchMode()) {
+                int out = PUi.dp(getContext(), 4);
+                if (pulse == null) {
+                    pulse = new ConsoleHome.PulseBorder(getContext(), PUi.dp(getContext(), 3));
+                    pulse.setCallback(this);
+                }
+                View v = covers.get(sel);
+                float s = big * v.getScaleX(), x = v.getLeft() + v.getTranslationX(), y = v.getTop() + v.getTranslationY();
+                pulse.setCorner(PUi.dp(getContext(), 3));
+                pulse.setPulsing(isFocused() && !isInTouchMode());
+                fr.set(Math.round(x) - out, Math.round(y) - out, Math.round(x + s) + out, Math.round(y + s) + out);
+                pulse.setBounds(fr);
+                pulse.draw(c);
+            } else if (pulse != null) {
+                pulse.setPulsing(false);
+            }
+            return;
+        }
+        if (frame == null || !isFocused() || isInTouchMode()) return;
         View v = covers.get(sel);
         float s = big * v.getScaleX(), x = v.getLeft() + v.getTranslationX() + v.getPivotX() * (1 - v.getScaleX()), y = v.getTop() + v.getTranslationY() + v.getPivotY() * (1 - v.getScaleY());
         int out = PUi.dp(getContext(), 4);
@@ -212,6 +271,7 @@ final class HomeShelf extends ViewGroup implements FocusGlide.Part {
 
     @Override protected void onFocusChanged(boolean gained, int direction, android.graphics.Rect previous) {
         super.onFocusChanged(gained, direction, previous);
+        if (pulse != null) pulse.setPulsing(gained && !isInTouchMode());
         invalidate();
         if (gained && !covers.isEmpty()) listener.chosen(sel, false);
     }
@@ -221,10 +281,22 @@ final class HomeShelf extends ViewGroup implements FocusGlide.Part {
     @Override public boolean onKeyDown(int code, KeyEvent e) {
         switch (code) {
             case KeyEvent.KEYCODE_DPAD_LEFT:
-                if (sel > 0) { Motion.held(e.getRepeatCount() > 0); choose(sel - 1, true, true); }
+                if (sel > 0) {
+                    if (e.getRepeatCount() == 0) Haptics.play(this, Haptics.Word.TICK);
+                    Motion.held(e.getRepeatCount() > 0);
+                    choose(sel - 1, true, true);
+                } else if (e.getRepeatCount() == 0) {
+                    Haptics.play(this, Haptics.Word.EDGE);
+                }
                 return true;   // the strip has ends: no wrap, and the focus stays
             case KeyEvent.KEYCODE_DPAD_RIGHT:
-                if (sel < covers.size() - 1) { Motion.held(e.getRepeatCount() > 0); choose(sel + 1, true, true); }
+                if (sel < covers.size() - 1) {
+                    if (e.getRepeatCount() == 0) Haptics.play(this, Haptics.Word.TICK);
+                    Motion.held(e.getRepeatCount() > 0);
+                    choose(sel + 1, true, true);
+                } else if (e.getRepeatCount() == 0) {
+                    Haptics.play(this, Haptics.Word.EDGE);
+                }
                 return true;
             case KeyEvent.KEYCODE_DPAD_CENTER: case KeyEvent.KEYCODE_ENTER: case KeyEvent.KEYCODE_BUTTON_A:
                 if (e.getRepeatCount() == 0 && !covers.isEmpty()) { pressCover(); listener.tap(sel); }
@@ -250,7 +322,7 @@ final class HomeShelf extends ViewGroup implements FocusGlide.Part {
     @Override public boolean onTouchEvent(MotionEvent e) { return track(e); }
 
     private float step() {
-        return carousel ? (big + small) / 2f + gap : small + gap;
+        return mode == HomeViews.CONSOLE ? big + gap : mode == HomeViews.CAROUSEL ? (big + small) / 2f + gap : small + gap;
     }
 
     private boolean track(MotionEvent e) {
@@ -392,6 +464,7 @@ final class HomeShelf extends ViewGroup implements FocusGlide.Part {
 
     @Override protected void onDetachedFromWindow() {
         if (settle != null) settle.cancel();
+        if (pulse != null) pulse.stop();
         removeCallbacks(longPress);
         super.onDetachedFromWindow();
     }

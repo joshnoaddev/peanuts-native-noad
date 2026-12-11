@@ -14,6 +14,9 @@ checked by reading the sources (`peanuts/tests/test_home_views.py`, `test_home_f
 | Compact | a list: small cover, name, state, play time | 1 under 540 dp, 2 from 540 dp |
 | Carousel | the chosen cover in the middle, its neighbours at the sides | a strip |
 | Covers | covers only; the chosen game is named in a bar at the bottom on one screen | 4, 5, 6 |
+| Console | uniform square covers in a horizontal row, floating title above, circular shortcut row below, and footer bar | a strip |
+
+- Console keeps all covers the same size with a pulsing focus border (`ConsoleHome.PulseBorder`), a floating accent title above the chosen tile, six circular shortcut buttons (`Find`, `Builds`, `Companions`, `Controllers`, `Themes`, `Settings`) below the strip, a bottom footer bar, and Switch-inspired menu tones (`ConsoleTones`) when Sounds is on.
 
 - Two fingers pinch Grid and Covers larger or smaller, one column a step (`HomePinch`): Grid 2 to 7 (5 under 700 dp, 4 under 540 dp), Covers 3 to 10
   (7, 6). The change is kept per view. The covers glide to their new size.
@@ -100,6 +103,10 @@ The background on both screens stands still 15 s after the last input and moves 
 Six feedback words (`Haptics`): TICK a step, CLICK a choice, HEAVY Play and a context menu, EDGE the end of a list, DONE a long job ended well,
 REJECT a refusal. Each has a least gap (120, 60, 60, 250, 0 and 300 ms); a step right after a stronger word, and while a direction is held, is
 dropped. The strip ticks once per game a finger or a flick carries it past.
+
+## Console mode
+
+- Toggling **Console mode** (`ConsoleMode.set`, from the `Console mode` button on Home or at the top of Theme) saves the previous Home view, theme, Glass, and UI sounds settings and activates the Switch-inspired Horizon OS experience across the whole app (`Console` Home view, `Console Dark`/`Console Light` palette, live profile/clock/battery top status bar, crisp `4 dp` Switch focus ring via `PadFocus`, flat hairline-divided lists and `leftBar` sidebar in `System Settings`, Switch-styled Game Page, Dialogs, In-Game Game Menu / Quick Menu in `dev.peanuts.ingame.Look` and `PanelPolish`, and `ConsoleTones` audio). Turning it off restores the saved Peanuts settings cleanly.
 
 ## TalkBack
 

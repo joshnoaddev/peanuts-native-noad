@@ -10,6 +10,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 UI = REPO / 'android/app/src/main/java/dev/peanuts/ui'
 TEST = REPO / 'android/app/src/jvmtest/java/dev/peanuts/ui/UiTonesJvmTest.java'
+CONSOLE_TEST = REPO / 'android/app/src/jvmtest/java/dev/peanuts/ui/ConsoleTonesJvmTest.java'
 
 
 def method(src, signature):
@@ -32,6 +33,14 @@ class Tones(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix='uitones_') as t:
             subprocess.run(['javac', '-encoding', 'UTF-8', '-Xlint:all', '-Werror', '-d', t, str(UI / 'UiTones.java'), str(TEST)], check=True)
             r = subprocess.run(['java', '-cp', t, 'dev.peanuts.ui.UiTonesJvmTest'], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertRegex(r.stdout, r'^ok \d+')
+
+    def test_console_jvm(self):
+        with tempfile.TemporaryDirectory(prefix='consoletones_') as t:
+            subprocess.run(['javac', '-encoding', 'UTF-8', '-Xlint:all', '-Werror', '-d', t,
+                            str(UI / 'UiTones.java'), str(UI / 'ConsoleTones.java'), str(CONSOLE_TEST)], check=True)
+            r = subprocess.run(['java', '-cp', t, 'dev.peanuts.ui.ConsoleTonesJvmTest'], capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
             self.assertRegex(r.stdout, r'^ok \d+')
 
@@ -79,6 +88,8 @@ class Wiring(unittest.TestCase):
         self.assertIn('Settings.System.SOUND_EFFECTS_ENABLED', refresh, "Android's Touch sounds")
         self.assertIn('am.getRingerMode() != AudioManager.RINGER_MODE_NORMAL', refresh, 'silent or vibrate')
         self.assertIn('USAGE_ASSISTANCE_SONIFICATION', self.sounds)
+        self.assertIn('static boolean consoleStyle(Context c)', self.sounds)
+        self.assertIn('ConsoleTones.pcm(t)', self.sounds)
 
     def test_settings(self):
         lib = (UI / 'LibrarySettings.java').read_text(encoding='utf-8')

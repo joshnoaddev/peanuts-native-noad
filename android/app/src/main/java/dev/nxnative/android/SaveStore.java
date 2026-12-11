@@ -727,8 +727,7 @@ final class SaveStore {
 
     /** Whether f is dir or inside it, by canonical paths */
     static boolean inside(File f, File dir) {
-        String fp = canon(f) + "/", dp = canon(dir) + "/";
-        return fp.startsWith(dp);
+        return new File(canon(f)).toPath().startsWith(new File(canon(dir)).toPath());
     }
 
     /** "1.2 MB" */

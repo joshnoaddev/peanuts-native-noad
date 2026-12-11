@@ -28,6 +28,7 @@ public final class Sounds {
     private static final String FILE = "peanuts_panel", KEY = "menu_sounds";
     private static boolean ready, on, systemOff, silent, reader;
     private static final EnumMap<UiTones, AudioTrack> tracks = new EnumMap<>(UiTones.class);
+    private static final EnumMap<UiTones, AudioTrack> consoleTracks = new EnumMap<>(UiTones.class);
 
     @SuppressWarnings("deprecation")
     private static SharedPreferences prefs(Context c) {
@@ -40,7 +41,7 @@ public final class Sounds {
     public static void on(Context c, boolean value) {
         prefs(c).edit().putBoolean(KEY, value).apply();
         on = value;
-        if (value) warm();
+        if (value) warm(c);
     }
 
     /** The setting, Android's Touch sounds, the ringer and a screen reader, read again: at every Home refresh and resume (Haptics.refresh), every menu opening */
@@ -53,7 +54,7 @@ public final class Sounds {
         AccessibilityManager acc = c.getSystemService(AccessibilityManager.class);
         reader = acc != null && acc.isEnabled() && acc.isTouchExplorationEnabled();
         ready = true;
-        if (on && !systemOff && !silent) warm();
+        if (on && !systemOff && !silent) warm(c);
     }
 
     /** The tone of a feedback word (Haptics) */
@@ -68,12 +69,21 @@ public final class Sounds {
         }
     }
 
+    /** Whether Console mode, Console Home view, or a Console theme is active, selecting Switch-inspired menu tones */
+    static boolean consoleStyle(Context c) {
+        if (c == null) return false;
+        if (dev.peanuts.PeanutsPrefs.consoleUi(c) || prefs(c).getBoolean("console_ui", false)) return true;
+        String k = Themes.current(c);
+        return Themes.CONSOLEDARK.equals(k) || Themes.CONSOLELIGHT.equals(k)
+                || HomeViews.of(dev.peanuts.PeanutsPrefs.homeView(c)) == HomeViews.CONSOLE;
+    }
+
     /** Plays t when the setting, Android and the ringer allow it */
     static void play(Context c, UiTones t) {
         if (t == null || c == null) return;
         if (!ready) refresh(c);
         if (!on || systemOff || silent || (reader && t.light())) return;
-        AudioTrack track = make(t);
+        AudioTrack track = make(t, consoleStyle(c));
         if (track == null) return;
         try {
             if (track.getPlayState() == AudioTrack.PLAYSTATE_PLAYING) track.stop();
@@ -83,12 +93,16 @@ public final class Sounds {
     }
 
     /** Every tone made ahead, so the first press does not wait for it */
-    private static void warm() { for (UiTones t : UiTones.values()) make(t); }
+    private static void warm(Context c) {
+        boolean cs = consoleStyle(c);
+        for (UiTones t : UiTones.values()) make(t, cs);
+    }
 
-    private static AudioTrack make(UiTones t) {
-        AudioTrack track = tracks.get(t);
+    private static AudioTrack make(UiTones t, boolean console) {
+        EnumMap<UiTones, AudioTrack> cache = console ? consoleTracks : tracks;
+        AudioTrack track = cache.get(t);
         if (track != null) return track;
-        short[] pcm = t.pcm();
+        short[] pcm = console ? ConsoleTones.pcm(t) : t.pcm();
         try {
             track = new AudioTrack.Builder()
                     .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
@@ -101,7 +115,7 @@ public final class Sounds {
             android.util.Log.w("peanuts", "sound " + t + ": " + e);
             return null;
         }
-        tracks.put(t, track);
+        cache.put(t, track);
         return track;
     }
 }
