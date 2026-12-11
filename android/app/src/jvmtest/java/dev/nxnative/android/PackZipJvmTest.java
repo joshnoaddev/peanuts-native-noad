@@ -65,7 +65,23 @@ public final class PackZipJvmTest {
         wrongTitle(new File(t, "title"));
         damaged(new File(t, "damaged"));
         swap(new File(t, "swap"));
+        sharedCopy(new File(t, "shared"));
         System.out.println("ok " + n);
+    }
+
+    static void sharedCopy(File t) throws Exception {
+        File source = pack(new File(t, "app/packs/" + ID), ID, "c0ffee", "one");
+        File parent = new File(t, "Documents");
+        check(parent.mkdirs(), "create shared folder");
+        File shared = PackZip.copyForMove(source, parent, ID);
+        check(Pack.read(shared).library() != null, "the shared folder holds a playable pack");
+        check(SaveStore.scan(shared).diff(SaveStore.scan(source)) == null, "the shared pack preserves every file");
+        check(PackZip.copyForMove(source, parent, ID).equals(shared), "a retry reuses an identical shared copy");
+        write(new File(shared, "main.patched.bin"), "code two");
+        check(error(() -> PackZip.copyForMove(source, parent, ID)) != null
+                && read(new File(shared, "main.patched.bin")).equals("code two"), "a different existing pack is never overwritten");
+        check(error(() -> PackZip.copyForMove(source, source, ID)) != null, "cannot copy a pack into itself");
+        check(source.isDirectory() && parent.list().length == 1, "the source stays and no staging folder is left");
     }
 
     static void roundTrip(File t) throws Exception {

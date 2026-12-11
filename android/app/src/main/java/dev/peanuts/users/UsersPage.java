@@ -489,13 +489,16 @@ public final class UsersPage {
 
     private String whoLabel() {
         if (users.size() < 2) return "Asks when there are two or more users";
-        if (UsersPrefs.whoMode(a) == WhoPlays.ASK) return "Asks when the app opens and before games from shortcuts";
+        if (UsersPrefs.whoMode(a) == WhoPlays.ASK) return dev.peanuts.ui.ConsoleMode.on(a)
+                ? "Asks before a game starts" : "Asks when the app opens and before games from shortcuts";
         UsersPort.User d = find(UsersPort.defaultUid(a));
         return "Don't ask, " + (d != null ? d.name : users.get(0).name) + " plays";
     }
 
     private void whoPlays() {
-        String[] items = {"Ask when the app opens and before games from shortcuts or frontends", "Don't ask"};   // one setting for both questions (WhoPlays)
+        String ask = dev.peanuts.ui.ConsoleMode.on(a) ? "Ask before a game starts"
+                : "Ask when the app opens and before games from shortcuts or frontends";
+        String[] items = {ask, "Don't ask"};   // one setting for both questions (WhoPlays)
         AlertDialog d = new dev.peanuts.ui.Sheet(a).setTitle("Who's playing?")
                 .setSingleChoiceItems(items, UsersPrefs.whoMode(a), (x, w) -> { UsersPrefs.whoMode(a, w); Feel.picked(x); x.dismiss(); refresh(); })
                 .setNegativeButton("Cancel", null).create();

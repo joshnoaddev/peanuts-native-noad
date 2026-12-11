@@ -1,10 +1,12 @@
 package dev.peanuts.ui;
 
 import android.content.Context;
+import android.graphics.drawable.Drawable;
 import android.hardware.input.InputManager;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.InputDevice;
+import android.view.View;
 
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -24,7 +26,30 @@ public final class Pads {
     /** The glyphs of the pad in use: an external pad before a handheld's built-in one ({@link PadGlyphs}) */
     static int style(Context c) {
         InputDevice d = pad(c);
-        return d == null ? PadGlyphs.LETTERS : PadGlyphs.styleOf(d.getVendorId());
+        return d == null ? PadGlyphs.LETTERS : PadGlyphs.styleOf(d.getVendorId(), d.getName());
+    }
+
+    public static String keyName(Context c, String key) { return PadGlyphs.spoken(style(c), key); }
+
+    public static Drawable glyph(Context c, String key, int ink, int cut, int sizeDp) {
+        Drawable glyph = new BottomPanel.KeyGlyph(c, key, ink, cut, sizeDp);
+        glyph.setBounds(0, 0, glyph.getIntrinsicWidth(), glyph.getIntrinsicHeight());
+        return glyph;
+    }
+
+    /** Follow controller changes for a visible view and release its callback when it leaves the window. */
+    public static void follow(View view, Runnable update) {
+        view.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override public void onViewAttachedToWindow(View v) {
+                watch(v.getContext().getApplicationContext(), update);
+                update.run();
+            }
+            @Override public void onViewDetachedFromWindow(View v) { onChange.remove(update); }
+        });
+        if (view.isAttachedToWindow()) {
+            watch(view.getContext().getApplicationContext(), update);
+            update.run();
+        }
     }
 
     private static InputDevice pad(Context c) {

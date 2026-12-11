@@ -98,6 +98,7 @@ public final class MainActivity extends Activity {
     /** Rotation, a window resize: the same page again */
     @Override public void onConfigurationChanged(Configuration c) {
         super.onConfigurationChanged(c);
+        dev.peanuts.ui.UiScale.apply(this);   // PEANUTS: Android set the system's density back; a large screen's scale again before the page is built (dev.peanuts.ui.UiScale)
         libraryPlace = null;   // Home may have a different number of columns
         int y = settingsGame != null ? scrollY() : 0;
         dev.peanuts.ui.PagePlace place = onHome() ? null : dev.peanuts.ui.PagePlace.of(pageScroll());   // PEANUTS: Settings and Advanced keep their place too, and every page its focused row (dev.peanuts.ui.PagePlace)
@@ -963,6 +964,9 @@ public final class MainActivity extends Activity {
         if (Ondevice.shows(g))   // its card is the progress card: the job's own Manage (Forget, the deletes)
             pack.addView(new Ui.Setting(this, "⏳", "Preparing", v -> { page(false); Ondevice.manageJob(this); }).value("Forget the job or delete its files").chevron(this).view);
         pack.addView(new Ui.Setting(this, "📦", "Export pack…", v -> PackUi.exportPick(this, g)).value("One .zip, into a folder you pick").chevron(this).view);
+        if (PackUi.localPack(this, g))
+            pack.addView(new Ui.Setting(this, "📁", "Move pack to shared folder…", v -> PackUi.movePick(this, g))
+                    .value("Use the same prepared pack in both apps").chevron(this).view);
         if (noProfile == null)
             pack.addView(new Ui.Setting(this, "📲", "Import pack…", v -> PackUi.importPick(this, g)).value("A .zip or a pack folder").chevron(this).view);
         pack.addView(new Ui.Setting(this, "📁", "Folders", v -> Folders.dialog(this, g)).value("Game, pack and save folders").chevron(this).view);
@@ -1475,7 +1479,7 @@ public final class MainActivity extends Activity {
         String why = Profile.missing(g.titleId, g.name);
         if (why != null) { error(why); return; }
         if (SaveUi.busy(g.titleId)) { error("A save backup or restore of " + g.name + " is still working: Play waits for it."); return; }
-        if (PackUi.busy(g.titleId)) { error("An export or import of " + g.name + "'s pack is still working: Play waits for it."); return; }
+        if (PackUi.busy(g.titleId)) { error("Another operation on " + g.name + "'s pack is still working: Play waits for it."); return; }
         File gd = new File(g.gameDir);
         boolean dump = Ondevice.isDump(gd);
         Runnable pickPack = () -> { pendingGame = gd; pendingId = g.titleId; pickFolder(PICK_PACK, "Pick the pack folder (the one with pack.tsv and shaders/)"); };

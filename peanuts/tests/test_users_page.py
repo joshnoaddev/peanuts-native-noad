@@ -40,8 +40,10 @@ class AlwaysSaysWhatItDoes(unittest.TestCase):
         self.assertNotIn('"Skips this question when the app opens"', self.activity)
 
     def test_the_setting_names_both_questions(self):
-        self.assertIn('return "Asks when the app opens and before games from shortcuts";', self.page)
-        self.assertIn('{"Ask when the app opens and before games from shortcuts or frontends", "Don\'t ask"}', self.page)
+        self.assertIn('"Asks when the app opens and before games from shortcuts"', self.page)
+        self.assertIn('"Ask when the app opens and before games from shortcuts or frontends"', self.page)
+        self.assertIn('"Ask before a game starts"', self.page)
+        self.assertIn('ConsoleMode.on(launcher) || game.getBooleanExtra("frontend", false)', self.activity)
 
     def test_the_question_for_one_game_keeps_its_own_line(self):
         self.assertIn('"Skips this question for this game"', self.activity)
@@ -133,7 +135,7 @@ class OneScreen(unittest.TestCase):
         self.assertIn('cols = columns(w, min, gap, max);', grid)
         self.assertIn('tile = Math.max(0, (w - gap * (cols - 1)) / cols);', grid)   # the width shared out: even gaps, nothing past the edge
         who = (USERS / 'WhoPlaysActivity.java').read_text(encoding='utf-8')
-        self.assertIn('new TileGrid(this, 140, 18, 8).centred()', who)   # Who's playing?: every user on the screen, not a strip that cuts the next card
+        self.assertIn('new TileGrid(this, console ? 124 : 140, console ? 12 : 18, 8).centred()', who)   # Who's playing?: every user on the screen, not a strip that cuts the next card
         self.assertNotIn('HorizontalScrollView', who)
 
     def test_picture_panel_fills_the_height(self):

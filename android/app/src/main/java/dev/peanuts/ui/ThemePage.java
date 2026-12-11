@@ -67,6 +67,7 @@ public final class ThemePage extends Activity {
             return;
         }
         content.addView(PUi.header(this, PUi.back(this, v -> finish()), "Theme", "The background, the colours and the look of every part. Games never change.", files(false)));
+        PUi.add(content, consoleModeRow(), 12);
         PUi.add(content, glassRow(now), 12);
         boolean wide = getResources().getConfiguration().screenWidthDp >= 600;
         GridLayout grid = new GridLayout(this);
@@ -84,6 +85,7 @@ public final class ThemePage extends Activity {
         PUi.add(content, grid, 12);
         TextView hint = PUi.small(this, "A tap uses the theme at once; Custom opens its own page. Classic is the app's own look.");
         PUi.add(content, hint, 12);
+        ConsoleMode.attachFooter(this, frame, content, new String[][] {{"B", "Back"}, {"A", "Select"}});
         if (first != null) first.setFocusedByDefault(true);
         watchFocus();
         if (getIntent().getBooleanExtra(OPEN_CUSTOM, false)) {   // Custom was just chosen: its page comes up over this one, in its look
@@ -110,6 +112,9 @@ public final class ThemePage extends Activity {
         LinearLayout card = new LinearLayout(c);
         card.setOrientation(across ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
         card.setBackground(ThemeParts.surface(c, ThemeParts.Part.CARD, PUi.col(c, R.color.bn_card), PUi.dp(c, 16), PUi.col(c, R.color.bn_card_stroke), PUi.dp(c, 1)));
+        if (ConsoleMode.on(c)) {
+            card.setBackground(PUi.round(PUi.col(c, R.color.bn_card), PUi.dp(c, 4), PUi.col(c, inUse ? R.color.bn_accent : R.color.bn_card_stroke), Math.max(1, PUi.dp(c, inUse ? 2 : 1))));
+        }
         card.setClipToOutline(true);
         card.setFocusable(true);
         card.setClickable(true);
@@ -181,6 +186,21 @@ public final class ThemePage extends Activity {
     }
 
     private void openCustom() { startActivityForResult(new Intent(this, ThemePage.class).putExtra(MODE, MODE_CUSTOM), REQ_CUSTOM); }
+
+    /** Console mode switch at the top of Theme: turns Home, System Settings, game pages, dialogs and in-game menus into Switch style */
+    private View consoleModeRow() {
+        Context c = this;
+        LinearLayout card = PUi.listCard(c);
+        PUi.Setting row = new PUi.Setting(c, "", "Console mode", null).toggle(c, ConsoleMode.on(c), (b, on) -> {
+            getIntent().putExtra(CHANGED, true);
+            setResult(RESULT_OK);
+            ConsoleMode.animatePress(b, () -> ConsoleMode.set(this, on));
+        });
+        row.value("Switch Home, System Settings, game pages, dialogs, in-game menus and UI sounds.");
+        Icons.tile((TextView) row.view.getChildAt(0), "view_console");
+        card.addView(row.view);
+        return card;
+    }
 
     /** The Theme page's Glass switch: the panels of every theme with a background as clear glass (ThemeParts); off for Classic and Black */
     private View glassRow(String now) {

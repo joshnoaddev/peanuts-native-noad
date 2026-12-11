@@ -46,7 +46,7 @@ public final class SectionUi {
         return p;
     }
 
-    static int dp(int v) { return Math.round(v * android.content.res.Resources.getSystem().getDisplayMetrics().density); }
+    static int dp(int v) { return Math.round(v * dev.peanuts.ui.UiScale.density()); }   // the page's density, a large screen's scale with it (UiScale)
 
     /** The row of buttons under a section's row: {@link #add} puts each button in at an equal share of the width */
     static LinearLayout buttons(Context c) {

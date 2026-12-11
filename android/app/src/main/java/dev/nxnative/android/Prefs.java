@@ -650,7 +650,8 @@ final class Prefs {
      * "save_<title ID>": the game's save folder, given to the host as DM_SAVE (default the app's saves/<id>, AppStorage.save).
      */
     static String folder(Context c, String key) { return of(c).getString("folder_" + key, null); }
-    static void folder(Context c, String key, String path) { of(c).edit().putString("folder_" + key, path).commit(); }
+    static void folder(Context c, String key, String path) { folderChecked(c, key, path); }
+    static boolean folderChecked(Context c, String key, String path) { return of(c).edit().putString("folder_" + key, path).commit(); }
 
     /**
      * The default save folder of versions up to 0.1.0, on shared storage: <Switch2 root>/saves-test/<id> (saves/<id> was Banana Native's play app's), the root

@@ -248,6 +248,41 @@ final class PackZip {
         }
     }
 
+    /** Publish a verified unpacked copy. The caller switches the game's pointer before retiring the source. */
+    static File copyForMove(File source, File parent, String id) throws IOException {
+        File target = new File(parent, "peanuts-pack-" + id);
+        if (!id.matches("[0-9A-F]{16}") || !source.isDirectory() || Files.isSymbolicLink(source.toPath()))
+            throw new IOException("there is no local pack to move");
+        if (!parent.isDirectory() || SaveStore.inside(parent, source) || SaveStore.inside(source, target))
+            throw new IOException("pick a shared folder outside the existing pack");
+        if (Files.exists(target.toPath(), LinkOption.NOFOLLOW_LINKS)) {
+            if (target.isDirectory() && !Files.isSymbolicLink(target.toPath()) && samePackFiles(source, target)) return target;
+            throw new IOException("another folder already exists at " + target + ". Pick a different destination");
+        }
+        long bytes = 0;
+        for (File file : files(source).values()) bytes += file.length();
+        if (parent.getUsableSpace() < bytes) throw new IOException("the destination needs " + SaveStore.size(bytes) + " free to verify the move");
+        File scratch = Files.createTempDirectory(parent.toPath(), ".peanuts-pack-move-").toFile();
+        try {
+            Pack copy = stage(source, scratch, id);
+            if (!samePackFiles(source, copy.dir)) throw new IOException("the copied pack did not match the source");
+            Files.move(copy.dir.toPath(), target.toPath());   // target is never replaced
+            return target;
+        } finally {
+            SaveStore.deleteTree(scratch);
+        }
+    }
+
+    private static boolean samePackFiles(File source, File copy) throws IOException {
+        TreeMap<String, File> original = files(source), checked = files(copy);
+        if (!original.keySet().equals(checked.keySet())) return false;
+        for (String name : original.keySet()) {
+            File a = original.get(name), b = checked.get(name);
+            if (a.length() != b.length() || crc(a) != crc(b)) return false;
+        }
+        return true;
+    }
+
     /** Puts a checked .partial folder in place of target; the pack that was there is kept until the new one has its name, then removed */
     static void swapIn(File part, File target) throws IOException {
         File old = new File(target.getPath() + REPLACED);

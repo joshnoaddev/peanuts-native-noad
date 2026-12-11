@@ -56,7 +56,7 @@ public final class Rail {
         this.content = rows;
         sheet.removeAllViews();
         sheet.setOrientation(LinearLayout.HORIZONTAL);
-        sheet.setBackgroundColor(Look.SHEET);
+        sheet.setBackgroundColor(Look.sheet(c));
 
         box = new FrameLayout(c) {
             // Right from the rail goes into the rows beside it (the first one in sight), not to the header's Back (the nearer one by the default search)
@@ -65,9 +65,9 @@ public final class Rail {
                 return super.focusSearch(focused, direction);
             }
         };
-        box.setBackgroundColor(Look.RAIL);
+        box.setBackgroundColor(Look.rail(c));
         block = new View(c);
-        block.setBackgroundColor(Look.PEANUT);
+        block.setBackground(Look.railBlock(c));
         block.setVisibility(View.INVISIBLE);
         box.addView(block, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, itemHeight()));
         LinearLayout column = new LinearLayout(c);
@@ -78,7 +78,7 @@ public final class Rail {
             gameItem.setOnClickListener(v -> game());
             column.addView(gameItem, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, itemHeight()));
             View sep = new View(c);
-            sep.setBackgroundColor(Look.ROW);
+            sep.setBackgroundColor(Look.hairline(c));
             LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, Look.dp(c, 1)));
             sl.leftMargin = sl.rightMargin = Look.dp(c, 12);
             sl.topMargin = sl.bottomMargin = Look.dp(c, 4);
@@ -91,7 +91,7 @@ public final class Rail {
         box.addView(column, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         sheet.addView(box, new LinearLayout.LayoutParams(Look.dp(c, game != null ? 56 : 60), ViewGroup.LayoutParams.MATCH_PARENT));
         View edge = new View(c);
-        edge.setBackgroundColor(Look.RAIL_EDGE);
+        edge.setBackgroundColor(Look.railEdge(c));
         sheet.addView(edge, new LinearLayout.LayoutParams(Math.max(1, Look.dp(c, 1)), ViewGroup.LayoutParams.MATCH_PARENT));
 
         LinearLayout col = new LinearLayout(c) {
@@ -109,14 +109,24 @@ public final class Rail {
         head = new LinearLayout(c);
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.setGravity(Gravity.CENTER_VERTICAL);
-        head.setPadding(Look.dp(c, 12), Look.dp(c, game != null ? 14 : 10), Look.dp(c, 12), Look.dp(c, 2));
+        head.setPadding(Look.dp(c, 12), Look.dp(c, game != null ? 14 : 10), Look.dp(c, 12), Look.dp(c, Look.console(c) ? 8 : 2));
+        if (Look.console(c)) {
+            android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+            bg.setColor(0);
+            android.graphics.drawable.GradientDrawable line = new android.graphics.drawable.GradientDrawable();
+            line.setColor(Look.hairline(c));
+            android.graphics.drawable.LayerDrawable ld = new android.graphics.drawable.LayerDrawable(new Drawable[] {bg, line});
+            ld.setLayerGravity(1, Gravity.BOTTOM | Gravity.FILL_HORIZONTAL);
+            ld.setLayerHeight(1, Math.max(1, Look.dp(c, 1)));
+            head.setBackground(ld);
+        }
         ImageView b = new ImageView(c);
         Drawable bd = Look.icon(c, "back", Look.Ink.MENU);
         if (bd != null) b.setImageDrawable(bd);
         b.setScaleType(ImageView.ScaleType.FIT_CENTER);
         int p = Look.dp(c, 7);
         b.setPadding(p, p, p, p);
-        b.setBackground(Look.round(Look.ROW, Look.dp(c, 8)));
+        b.setBackground(Look.round(Look.row(c), Look.dp(c, Look.console(c) ? 4 : 8)));
         b.setFocusable(true);
         b.setClickable(true);
         b.setDefaultFocusHighlightEnabled(false);   // the panel's yellow frame alone shows the focus (no grey veil over the button)
@@ -125,7 +135,7 @@ public final class Rail {
         head.addView(b, new LinearLayout.LayoutParams(Look.dp(c, 36), Look.dp(c, 32)));
         title = new TextView(c);
         title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
-        title.setTextColor(Look.TEXT);
+        title.setTextColor(Look.text(c));
         title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         title.setSingleLine(true);
         title.setPadding(Look.dp(c, 12), 0, 0, 0);
@@ -211,23 +221,24 @@ public final class Rail {
         a.setOrientation(LinearLayout.HORIZONTAL);
         a.setGravity(Gravity.CENTER_VERTICAL);
         a.setPadding(Look.dp(c, 5), Look.dp(c, 4), Look.dp(c, 14), Look.dp(c, 4));
-        a.setBackground(Look.round(Look.ROW, Look.dp(c, 999)));
+        boolean cm = Look.console(c);
+        a.setBackground(Look.round(Look.row(c), Look.dp(c, cm ? 4 : 999)));
         TextView k = new TextView(c);
         k.setText(key);
         k.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         k.setTypeface(Typeface.DEFAULT_BOLD);
-        k.setTextColor(Look.SHEET | 0xFF000000);
+        k.setTextColor(Look.sheet(c) | 0xFF000000);
         k.setGravity(Gravity.CENTER);
         k.setIncludeFontPadding(false);
         android.graphics.drawable.GradientDrawable dot = new android.graphics.drawable.GradientDrawable();
         dot.setShape(android.graphics.drawable.GradientDrawable.OVAL);
-        dot.setColor(Look.TEXT);
+        dot.setColor(Look.text(c));
         k.setBackground(dot);
         a.addView(k, new LinearLayout.LayoutParams(Look.dp(c, 24), Look.dp(c, 24)));
         TextView t = new TextView(c);
         t.setText(label);
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        t.setTextColor(Look.TEXT);
+        t.setTextColor(Look.text(c));
         t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         t.setSingleLine(true);
         t.setPadding(Look.dp(c, 8), 0, 0, 0);
@@ -413,10 +424,11 @@ public final class Rail {
 
     private Drawable ring() {
         if (ring == null) {
+            int ac = Look.accent(c);
             android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
-            g.setStroke(Look.dp(c, 2), Look.YELLOW);
-            g.setColor(0x14FFD54F);
-            g.setCornerRadius(Look.dp(c, 12));
+            g.setStroke(Look.dp(c, 2), ac);
+            g.setColor((ac & 0x00FFFFFF) | 0x14000000);
+            g.setCornerRadius(Look.dp(c, Look.console(c) ? 4 : 12));
             ring = new android.graphics.drawable.InsetDrawable(g, Look.dp(c, 9), Look.dp(c, 5), Look.dp(c, 9), Look.dp(c, 5));
         }
         return ring;

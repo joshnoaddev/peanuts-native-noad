@@ -244,12 +244,7 @@ final class SidePanel extends FrameLayout {
     private void focusMoved(View old, View now) {
         if (lit != null) { lit.setForeground(null); lit = null; }
         if (now == null || !inside(now) || isInTouchMode()) return;
-        float dp = getResources().getDisplayMetrics().density;
-        android.graphics.drawable.GradientDrawable d = new android.graphics.drawable.GradientDrawable();
-        d.setColor(0x26FFD54F);
-        d.setStroke(Math.round(2.5f * dp), FOCUS);
-        d.setCornerRadius(6 * dp);
-        now.setForeground(d);
+        now.setForeground(dev.peanuts.ingame.Look.focus(getContext(), 6));
         lit = now;
     }
 

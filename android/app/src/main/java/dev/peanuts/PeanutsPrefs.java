@@ -292,6 +292,26 @@ public final class PeanutsPrefs {
     /** Whether the player set Glass themselves (choosing Lens turns it on until then) */
     public static boolean glassPanelsSet(Context c) { return of(c).contains("glass_panels"); }
     public static void glassPanels(Context c, boolean on) { of(c).edit().putBoolean("glass_panels", on).commit(); }
+
+    /** Console mode (dev.peanuts.ui.ConsoleMode): turns Home, menus, dialogs, focus ring, in-game menus and sounds into the Nintendo Switch look */
+    public static boolean consoleUi(Context c) { return of(c).getBoolean("console_ui", false); }
+    public static void consoleUi(Context c, boolean on) { of(c).edit().putBoolean("console_ui", on).commit(); syncConsolePanel(c); }
+    public static String consolePrevView(Context c) { return of(c).getString("console_prev_view", null); }
+    public static void consolePrevView(Context c, String key) { put(c, "console_prev_view", key); }
+    public static String consolePrevTheme(Context c) { return of(c).getString("console_prev_theme", null); }
+    public static void consolePrevTheme(Context c, String key) { put(c, "console_prev_theme", key); }
+    public static boolean consolePrevSounds(Context c) { return of(c).getBoolean("console_prev_sounds", false); }
+    public static void consolePrevSounds(Context c, boolean on) { of(c).edit().putBoolean("console_prev_sounds", on).apply(); }
+    public static boolean consolePrevGlass(Context c) { return of(c).getBoolean("console_prev_glass", false); }
+    public static void consolePrevGlass(Context c, boolean on) { of(c).edit().putBoolean("console_prev_glass", on).apply(); }
+    /** Mirrors Console mode and Console Light state into the :game process preferences file ("peanuts_panel") */
+    @SuppressWarnings("deprecation")
+    public static void syncConsolePanel(Context c) {
+        c.getSharedPreferences("peanuts_panel", Context.MODE_MULTI_PROCESS).edit()
+                .putBoolean("console_ui", consoleUi(c))
+                .putBoolean("console_light", "consolelight".equals(theme(c)))
+                .commit();
+    }
     public static void motionReduced(Context c, boolean on) { of(c).edit().putBoolean("motion_reduced", on).apply(); }
     /** Settings > App > Extras > Smooth Experience (dev.peanuts.smooth.Smooth): the switch and each of its items (SmoothItems), on by default (SmoothItems.ON_BY_DEFAULT).
      *  commit, not apply: the game's process reads them at its start, which may come right after the change */

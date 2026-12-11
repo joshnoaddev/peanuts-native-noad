@@ -12,10 +12,15 @@ public final class PadGlyphsJvmTest {
 
     public static void main(String[] args) {
         int ps = PadGlyphs.PLAYSTATION, letters = PadGlyphs.LETTERS;
-        check("Sony: shapes", PadGlyphs.styleOf(0x054c), ps);
-        check("Microsoft: letters", PadGlyphs.styleOf(0x045e), letters);
-        check("Nintendo: letters", PadGlyphs.styleOf(0x057e), letters);
-        check("a handheld's own pad (no vendor): letters", PadGlyphs.styleOf(0), letters);
+        int xbox = PadGlyphs.XBOX;
+        check("Sony: shapes", PadGlyphs.styleOf(0x054c, null), ps);
+        check("DualSense by name", PadGlyphs.styleOf(0x2020, "DualSense Wireless Controller"), ps);
+        check("Microsoft: Xbox", PadGlyphs.styleOf(0x045e, null), xbox);
+        check("Xbox by name", PadGlyphs.styleOf(0x2020, "Xbox Wireless Controller"), xbox);
+        check("Xbox shoulder", PadGlyphs.shape(xbox, "L"), "LB");
+        check("Xbox face button", PadGlyphs.shape(xbox, "A"), "A");
+        check("Nintendo: letters", PadGlyphs.styleOf(0x057e, null), letters);
+        check("a handheld's own pad (no vendor): letters", PadGlyphs.styleOf(0, null), letters);
         // Android names the buttons by place: the bottom one is A, a PlayStation pad's cross
         check("A on a PlayStation pad", PadGlyphs.shape(ps, "A"), "cross");
         check("B", PadGlyphs.shape(ps, "B"), "circle");

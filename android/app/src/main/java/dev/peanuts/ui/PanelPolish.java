@@ -65,6 +65,18 @@ public final class PanelPolish {
         }
     }
 
+    @SuppressWarnings("deprecation")
+    private static boolean console(android.content.Context c) {
+        return c != null && c.getSharedPreferences("peanuts_panel", android.content.Context.MODE_MULTI_PROCESS).getBoolean("console_ui", false);
+    }
+
+    @SuppressWarnings("deprecation")
+    private static boolean consoleLight(android.content.Context c) {
+        return console(c) && c.getSharedPreferences("peanuts_panel", android.content.Context.MODE_MULTI_PROCESS).getBoolean("console_light", false);
+    }
+
+    private static int accentOf(android.content.Context c) { return !console(c) ? ACCENT : consoleLight(c) ? 0xFF0066CC : 0xFF00F0C8; }
+
     /**
      * A short choice (up to 4, labels up to 12 characters): one track, the panel's row grey, its parts side by side; the chosen one a peanut-brown block with
      * its label in peanut cream (the rail's selected tab), the others in the quiet grey. The controller's yellow frame stays the focus alone. False: not short
@@ -76,11 +88,13 @@ public final class PanelPolish {
             View c = g.getChildAt(i);
             if (!(c instanceof RadioButton) || String.valueOf(((RadioButton) c).getText()).length() > 12) return false;
         }
+        android.content.Context ctx = g.getContext();
+        boolean cm = console(ctx), light = consoleLight(ctx);
         g.setOrientation(LinearLayout.HORIZONTAL);
         g.setTag(DONE);
         int pad = Math.round(3 * dp);
         g.setPadding(pad, pad, pad, pad);
-        g.setBackground(pill(TRACK, 0, dp, 12));
+        g.setBackground(pill(cm ? (light ? 0xFFE0E0E0 : 0xFF424242) : TRACK, 0, dp, cm ? 4 : 12));
         for (int i = 0; i < n; i++) {
             RadioButton b = (RadioButton) g.getChildAt(i);
             b.setButtonDrawable(null);
@@ -89,10 +103,12 @@ public final class PanelPolish {
             b.setMinHeight(Math.round(38 * dp));
             b.setPadding(Math.round(8 * dp), 0, Math.round(8 * dp), 0);
             b.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-            b.setTextColor(new ColorStateList(new int[][] {{android.R.attr.state_checked}, {-android.R.attr.state_enabled}, {}}, new int[] {CREAM, 0x66B0B3B8, QUIET}));
+            int checkedCol = cm ? accentOf(ctx) : CREAM;
+            int quietCol = cm ? (light ? 0xFF5C5C5C : 0xFFBDBDBD) : QUIET;
+            b.setTextColor(new ColorStateList(new int[][] {{android.R.attr.state_checked}, {-android.R.attr.state_enabled}, {}}, new int[] {checkedCol, 0x66B0B3B8, quietCol}));
             StateListDrawable bg = new StateListDrawable();
-            bg.addState(new int[] {android.R.attr.state_checked}, pill(PEANUT, 0, dp, 9));
-            bg.addState(new int[] {}, pill(Color.TRANSPARENT, 0, dp, 9));
+            bg.addState(new int[] {android.R.attr.state_checked}, pill(cm ? (light ? 0xFFFFFFFF : 0xFF383838) : PEANUT, 0, dp, cm ? 3 : 9));
+            bg.addState(new int[] {}, pill(Color.TRANSPARENT, 0, dp, cm ? 3 : 9));
             b.setBackground(bg);
             RadioGroup.LayoutParams lp = new RadioGroup.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
             lp.setMargins(0, 0, 0, 0);
@@ -149,6 +165,10 @@ public final class PanelPolish {
             b.setButtonTintList(null);
             if (b.getBackground() instanceof android.graphics.drawable.RippleDrawable) b.setBackground(null);   // the theme's grey circle on the focused mark: the frame shows the focus
             b.setButtonDrawable(radioMark(dp, room ? in : 0));   // not the theme's animated mark: inside a wrapper its check animation stops before the dot
+            if (console(g.getContext())) {
+                b.setButtonDrawable(radioMark(accentOf(g.getContext()), dp, room ? in : 0));
+                if (consoleLight(g.getContext())) b.setTextColor(0xFF2D2D2D);
+            }
             b.setMinHeight(Math.round(40 * dp));   // the row's height, which the theme's taller mark gave it
             if (room) {
                 b.setPadding(b.getPaddingLeft(), b.getPaddingTop(), b.getPaddingRight() + in, b.getPaddingBottom());
@@ -162,6 +182,15 @@ public final class PanelPolish {
     private static android.graphics.drawable.Drawable radioMark(float dp, int left) {
         StateListDrawable s = new StateListDrawable();
         s.addState(new int[] {android.R.attr.state_checked, android.R.attr.state_enabled}, ring(dp, ACCENT, true));
+        s.addState(new int[] {android.R.attr.state_checked}, ring(dp, 0x669AA0A6, true));
+        s.addState(new int[] {-android.R.attr.state_enabled}, ring(dp, 0x669AA0A6, false));
+        s.addState(new int[] {}, ring(dp, 0xFF9AA0A6, false));
+        return new android.graphics.drawable.InsetDrawable(s, left + Math.round(3 * dp), 0, Math.round(12 * dp), 0);
+    }
+
+    private static android.graphics.drawable.Drawable radioMark(int accent, float dp, int left) {
+        StateListDrawable s = new StateListDrawable();
+        s.addState(new int[] {android.R.attr.state_checked, android.R.attr.state_enabled}, ring(dp, accent, true));
         s.addState(new int[] {android.R.attr.state_checked}, ring(dp, 0x669AA0A6, true));
         s.addState(new int[] {-android.R.attr.state_enabled}, ring(dp, 0x669AA0A6, false));
         s.addState(new int[] {}, ring(dp, 0xFF9AA0A6, false));
@@ -189,12 +218,16 @@ public final class PanelPolish {
         if (DONE.equals(b.getTag())) return;
         b.setTag(DONE);
         b.setButtonDrawable(null);
+        android.content.Context c = b.getContext();
+        boolean cm = console(c), light = consoleLight(c);
+        int ac = accentOf(c);
         StateListDrawable sw = new StateListDrawable();
-        sw.addState(new int[] {android.R.attr.state_checked}, toggle(dp, true));
-        sw.addState(new int[] {}, toggle(dp, false));
+        sw.addState(new int[] {android.R.attr.state_checked}, cm ? toggle(ac, light, dp, true) : toggle(dp, true));
+        sw.addState(new int[] {}, cm ? toggle(ac, light, dp, false) : toggle(dp, false));
         b.setCompoundDrawablesRelativeWithIntrinsicBounds(null, null, sw, null);
         b.setCompoundDrawablePadding(Math.round(12 * dp));
         b.setMinHeight(Math.round(44 * dp));
+        if (light) b.setTextColor(0xFF2D2D2D);
         if (b.getLayoutParams() instanceof LinearLayout.LayoutParams) b.getLayoutParams().width = ViewGroup.LayoutParams.MATCH_PARENT;
         b.setPaddingRelative(0, b.getPaddingTop(), 0, b.getPaddingBottom());
         inset(b, dp);
@@ -220,10 +253,17 @@ public final class PanelPolish {
     }
 
     private static android.graphics.drawable.Drawable toggle(float dp, boolean on) {
-        GradientDrawable track = pill(on ? 0xAAFFD54F : 0xFF5F6368, 0, dp, 7);
+        return toggle(ACCENT, false, dp, on);
+    }
+
+    private static android.graphics.drawable.Drawable toggle(int accent, boolean light, float dp, boolean on) {
+        int trackOn = (accent & 0x00FFFFFF) | 0xAA000000;
+        int trackOff = light ? 0xFFB8B8B8 : 0xFF5F6368;
+        int thumbOff = light ? 0xFFFFFFFF : 0xFFBDC1C6;
+        GradientDrawable track = pill(on ? trackOn : trackOff, 0, dp, 7);
         GradientDrawable thumb = new GradientDrawable();
         thumb.setShape(GradientDrawable.OVAL);
-        thumb.setColor(on ? ACCENT : 0xFFBDC1C6);
+        thumb.setColor(on ? accent : thumbOff);
         android.graphics.drawable.LayerDrawable l = new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[] {track, thumb});
         int w = Math.round(38 * dp), h = Math.round(22 * dp);
         l.setLayerSize(0, Math.round(34 * dp), Math.round(14 * dp));
@@ -238,9 +278,11 @@ public final class PanelPolish {
     private static void slider(android.widget.SeekBar s) {
         if (DONE.equals(s.getTag())) return;
         s.setTag(DONE);
-        s.setProgressTintList(ColorStateList.valueOf(ACCENT));
-        s.setProgressBackgroundTintList(ColorStateList.valueOf(0xFF5F6368));
-        s.setThumbTintList(ColorStateList.valueOf(ACCENT));
+        android.content.Context c = s.getContext();
+        int ac = accentOf(c);
+        s.setProgressTintList(ColorStateList.valueOf(ac));
+        s.setProgressBackgroundTintList(ColorStateList.valueOf(consoleLight(c) ? 0xFFB8B8B8 : 0xFF5F6368));
+        s.setThumbTintList(ColorStateList.valueOf(ac));
     }
 
     private static GradientDrawable pill(int fill, int stroke, float dp) { return pill(fill, stroke, dp, 8); }
@@ -257,6 +299,8 @@ public final class PanelPolish {
         // Headings and notes (SidePanel.head / note) are neither focusable nor clickable. A tab label is both, so it keeps its own size (the
         // tab bar sets one size for all of them); a view in a row of weighted children (the tab bar) is left alone as a second guard
         if (t.isFocusable() || t.isClickable() || inWeightedRow(t)) return;
+        android.content.Context c = t.getContext();
+        boolean cm = console(c), light = consoleLight(c);
         Typeface tf = t.getTypeface();
         boolean bold = tf != null && tf.isBold();
         float size = t.getTextSize();
@@ -267,14 +311,16 @@ public final class PanelPolish {
             t.setTextSize(TypedValue.COMPLEX_UNIT_PX, 12 * sp * scale);
             t.setAllCaps(true);
             t.setLetterSpacing(0.08f);
-            t.setTextColor(HEAD);
+            t.setTextColor(cm ? accentOf(c) : HEAD);
             t.setPadding(0, Math.round(20 * dp), 0, Math.round(2 * dp));
         } else if (!bold && t.getCurrentTextColor() == Color.LTGRAY && size <= 13 * sp) {
             float scale = size / (12 * sp);
             t.setTag(DONE);
             t.setTextSize(TypedValue.COMPLEX_UNIT_PX, 12 * sp * scale);
-            t.setTextColor(0xFF8A8A8A);
+            t.setTextColor(cm ? (light ? 0xFF5C5C5C : 0xFFBDBDBD) : 0xFF8A8A8A);
             t.setLineSpacing(0, 1.15f);
+        } else if (light && (t.getCurrentTextColor() == 0xFFE8EAED || t.getCurrentTextColor() == Color.WHITE)) {
+            t.setTextColor(0xFF2D2D2D);
         }
     }
 
@@ -292,7 +338,8 @@ public final class PanelPolish {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setPadding(0, Math.round(6 * dp), 0, 0);
         TextView name = new TextView(g.getContext()), value = new TextView(g.getContext());
-        for (TextView t : new TextView[] {name, value}) { t.setTextSize(TypedValue.COMPLEX_UNIT_PX, label.getTextSize()); t.setTextColor(0xFFE8EAED); t.setSingleLine(true); }
+        int ink = consoleLight(g.getContext()) ? 0xFF2D2D2D : 0xFFE8EAED;
+        for (TextView t : new TextView[] {name, value}) { t.setTextSize(TypedValue.COMPLEX_UNIT_PX, label.getTextSize()); t.setTextColor(ink); t.setSingleLine(true); }
         value.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         row.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         row.addView(value, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -326,12 +373,14 @@ public final class PanelPolish {
 
     private static void button(Button b, float dp) {
         if (!b.isAllCaps()) return;   // the panel's list rows (SidePanel.row) already turned it off
+        android.content.Context c = b.getContext();
+        boolean cm = console(c), light = consoleLight(c);
         // A button of the panel's own (All off, Restart): a rounded chip in the rows' grey with its text in the panel's white, not the theme's raised grey block
         b.setTag(DONE);
         b.setAllCaps(false);
         b.setStateListAnimator(null);
-        b.setBackground(pill(0xFF3A3B3E, 0, dp, 999));
-        b.setTextColor(0xFFE8EAED);
+        b.setBackground(pill(cm ? (light ? 0xFFFFFFFF : 0xFF424242) : 0xFF3A3B3E, cm && light ? 0xFFD4D4D4 : 0, dp, cm ? 4 : 999));
+        b.setTextColor(cm && light ? 0xFF2D2D2D : 0xFFE8EAED);
         b.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         b.setMinHeight(Math.round(38 * dp));
         b.setMinimumHeight(Math.round(38 * dp));

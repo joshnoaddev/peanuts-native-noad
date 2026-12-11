@@ -62,7 +62,9 @@ final class Game implements GameList.View {
         return out;
     }
 
-    static void save(Context c, List<Game> games) {
+    static void save(Context c, List<Game> games) { saveChecked(c, games); }
+
+    static boolean saveChecked(Context c, List<Game> games) {
         JSONArray a = new JSONArray();
         try {
             for (Game g : games) a.put(g.toJson());
@@ -70,7 +72,7 @@ final class Game implements GameList.View {
             throw new IllegalStateException(e);
         }
         synchronized (Game.class) {
-            prefs(c).edit().putString("list", a.toString()).commit();
+            return prefs(c).edit().putString("list", a.toString()).commit();
         }
     }
 

@@ -37,6 +37,7 @@ import java.util.Set;
 import dev.nxnative.android.BananaBackgroundView;
 import dev.nxnative.android.ControllersBridge;
 import dev.nxnative.android.R;
+import dev.peanuts.ui.ConsoleMode;
 import dev.peanuts.ui.Feel;
 import dev.peanuts.ui.PUi;
 import dev.peanuts.users.Bottom;
@@ -303,7 +304,20 @@ public final class ControllersActivity extends Activity implements InputManager.
             case DONE: renderDone(); break;
             default: renderPage(); break;
         }
+        if (ConsoleMode.on(this) && mode == PAGE) {
+            PUi.add(content, PUi.button(this, "Pair a Bluetooth controller", PUi.Kind.TONAL,
+                    Feel.button(v -> pairBluetooth())), 12);
+        }
         Feel.page(content, 1);
+    }
+
+    private void pairBluetooth() {
+        try {
+            startActivity(new Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS));
+        } catch (android.content.ActivityNotFoundException e) {
+            dev.peanuts.ui.Toasts.makeText(this, "Open Bluetooth in Android Settings",
+                    android.widget.Toast.LENGTH_SHORT).show();
+        }
     }
 
     /** The drawing of a controller, fed by its own input */

@@ -14,12 +14,13 @@ import java.util.List;
 final class HomeViews {
     private HomeViews() {}
 
-    static final int GRID = 0, ROW = 1, COMPACT = 2, CAROUSEL = 3, COVERS = 4, COUNT = 5;
+    static final int GRID = 0, ROW = 1, COMPACT = 2, CAROUSEL = 3, COVERS = 4, CONSOLE = 5, COUNT = 6;
+    static final int CONSOLE_COVER_DP = 160;
     /** The stored word of each view (PeanutsPrefs.homeView, the control interface's nav view=) */
-    static final String[] KEYS = {"grid", "row", "compact", "carousel", "covers"};
-    static final String[] NAMES = {"Grid", "Row", "Compact", "Carousel", "Covers"};
+    static final String[] KEYS = {"grid", "row", "compact", "carousel", "covers", "console"};
+    static final String[] NAMES = {"Grid", "Row", "Compact", "Carousel", "Covers", "Console"};
     /** Each view's Peanuts icon (Icons.get): Grid is the library's four squares, Compact the list */
-    static final String[] ICONS = {"library", "view_row", "list", "view_carousel", "view_covers"};
+    static final String[] ICONS = {"library", "view_row", "list", "view_carousel", "view_covers", "view_console"};
 
     /** The view a stored word names; Grid for none or one this version does not know */
     static int of(String key) {
@@ -32,8 +33,8 @@ final class HomeViews {
     /** The View button's press: the next view, Covers back to Grid */
     static int next(int view) { return (clamp(view) + 1) % COUNT; }
 
-    /** Row and Carousel show one strip of covers (HomeShelf) */
-    static boolean shelf(int view) { return view == ROW || view == CAROUSEL; }
+    /** Row, Carousel and Console show one strip of covers (HomeShelf) */
+    static boolean shelf(int view) { return view == ROW || view == CAROUSEL || view == CONSOLE; }
 
     /** A phone held upright: Find, Sort, View and Build all sit in the dock at the bottom. A tablet, or a phone on its side, keeps them in the header */
     static boolean dock(int widthDp, int heightDp, int smallestWidthDp) { return smallestWidthDp < 600 && heightDp > widthDp; }
@@ -43,7 +44,7 @@ final class HomeViews {
         switch (clamp(view)) {
             case COVERS: return widthDp >= 700 ? 6 : widthDp >= 540 ? 5 : 4;
             case COMPACT: return widthDp >= 540 ? 2 : 1;
-            case ROW: case CAROUSEL: return 1;
+            case ROW: case CAROUSEL: case CONSOLE: return 1;
             default: return widthDp >= 700 ? 4 : widthDp >= 540 ? 3 : 2;
         }
     }
@@ -83,6 +84,7 @@ final class HomeViews {
      * contentDp: the page's width less its gutters
      */
     static int bigCover(int view, int contentDp, int screenHeightDp, boolean upright, int belowDp) {
+        if (view == CONSOLE) return CONSOLE_COVER_DP;
         if (upright) return Math.round(contentDp * (view == CAROUSEL ? 0.80f : 0.77f));
         int byWidth = Math.round(contentDp * (view == CAROUSEL ? 0.30f : 0.31f));
         return Math.max(96, Math.min(byWidth, screenHeightDp - ABOVE - belowDp));
@@ -91,6 +93,7 @@ final class HomeViews {
     /** What stands under the large cover on a wide screen, in dp: name and state (a bottom screen has the rest); on one screen Row has its facts beside the
      *  cover and only the buttons under it, Carousel all of it under it */
     static int below(int view, boolean twoScreens) {
+        if (view == CONSOLE) return twoScreens ? 128 : 144;
         if (twoScreens) return 62;
         return view == CAROUSEL ? 88 : 54;
     }
@@ -101,8 +104,18 @@ final class HomeViews {
      */
     static int stageCover(int roomPx, int widestPx, int leastPx) { return Math.max(leastPx, Math.min(widestPx, roomPx)); }
 
-    /** The smaller covers beside it */
-    static int smallCover(int view, int big) { return Math.round(big * (view == CAROUSEL ? 0.69f : 0.67f)); }
+    /** The smaller covers beside it (Console keeps every cover the same size) */
+    static int smallCover(int view, int big) { return view == CONSOLE ? big : Math.round(big * (view == CAROUSEL ? 0.69f : 0.67f)); }
+
+    /** Console: horizontal scroll offset for a uniform-tile row of count tiles inside width. Keeps all tiles left-aligned when they fit, else smoothly tracks pos clamped to [0, total - width] */
+    static float consoleScroll(float pos, int count, float tile, float gap, float width) {
+        if (count <= 0 || width <= 0) return 0f;
+        float total = count * tile + Math.max(0, count - 1) * gap;
+        if (total <= width) return 0f;
+        float max = total - width;
+        float want = pos * (tile + gap) - (width - tile) * 0.35f;
+        return Math.max(0f, Math.min(max, want));
+    }
 
     // ---- The strip's places (HomeShelf), d: how many games after the chosen one a cover is, fractional while it moves ----
 

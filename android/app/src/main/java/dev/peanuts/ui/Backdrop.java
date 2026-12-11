@@ -115,6 +115,8 @@ public final class Backdrop {
             case Themes.IRIDESCENT: iridescent(c, ox, oy, fw, fh, vw, vh, d, t); break;
             case Themes.GLASS: lens(c, ox, oy, fw, fh, vw, vh, t); break;
             case Themes.GAMEART: GameArt.paint(c, ctx, ox, oy, vw, vh); break;
+            case Themes.CONSOLEDARK: FILL.setColor(0xFF2D2D2D); c.drawRect(ox, oy, ox + vw, oy + vh, FILL); break;
+            case Themes.CONSOLELIGHT: FILL.setColor(0xFFEBEBEB); c.drawRect(ox, oy, ox + vw, oy + vh, FILL); break;
             case Themes.CUSTOM: CustomTheme.paint(c, ctx, ox, oy, fw, fh, vw, vh); break;
             case Themes.WINTER: Winter.paint(c, ox, oy, fw, fh, hz, vw, vh, t); break;
             default: break;

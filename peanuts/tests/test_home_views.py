@@ -154,9 +154,24 @@ class Library(unittest.TestCase):
     def test_icons(self):
         icons = (REPO / 'peanuts/scripts/icons.py').read_text(encoding='utf-8')
         views = (UI / 'HomeViews.java').read_text(encoding='utf-8')
-        for name in ('view_row', 'view_carousel', 'view_covers', 'stop'):
+        for name in ('view_row', 'view_carousel', 'view_covers', 'view_console', 'stop'):
             self.assertIn(f'"{name}":', icons)
-        self.assertIn('{"library", "view_row", "list", "view_carousel", "view_covers"}', views)
+        self.assertIn('{"library", "view_row", "list", "view_carousel", "view_covers", "view_console"}', views)
+
+    def test_console_view(self):
+        views = (UI / 'HomeViews.java').read_text(encoding='utf-8')
+        self.assertIn('CONSOLE = 5', views)
+        self.assertIn('static float consoleScroll(', views)
+        ch = (UI / 'ConsoleHome.java').read_text(encoding='utf-8')
+        for cls in ('static final class PulseBorder', 'static final class ActionRow', 'static View footerLeft('):
+            self.assertIn(cls, ch)
+        shelf = (UI / 'HomeShelf.java').read_text(encoding='utf-8')
+        self.assertIn('mode == HomeViews.CONSOLE', shelf)
+        self.assertIn('ConsoleHome.PulseBorder', shelf)
+        lib = (UI / 'Library.java').read_text(encoding='utf-8')
+        self.assertIn('HomeViews.CONSOLE', lib)
+        self.assertIn('ConsoleHome.ActionRow', lib)
+        self.assertIn('ConsoleHome.footerLeft(', lib)
 
 
 if __name__ == '__main__':

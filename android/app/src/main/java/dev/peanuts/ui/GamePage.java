@@ -195,6 +195,9 @@ public final class GamePage {
             hub(a, p, got, f, wide);
         } else areaPage(a, p, got, f, area, wide);
         watchFocus(a);
+        if (ConsoleMode.on(a) && content.getParent() instanceof ScrollView && content.getParent().getParent() instanceof FrameLayout) {
+            ConsoleMode.attachFooter(a, (FrameLayout) content.getParent().getParent(), p, new String[][] {{"B", "Back"}, {"A", "Select"}});
+        }
         boolean enter = entering;
         entering = false;
         if (enter) Motion.enterPage(p, area == null ? 0 : 1);
@@ -316,9 +319,10 @@ public final class GamePage {
         ImageView cover = new ImageView(a);
         cover.setTag(COVER_TAG);
         cover.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        float coverR = ThemeParts.radius(a, ThemeParts.Part.COVER, PUi.dp(a, 16));
-        cover.setBackground(PUi.round(PUi.col(a, R.color.bn_tint), coverR, 0, 0));
-        cover.setForeground(ThemeParts.coverRim(a, PUi.dp(a, 16)));   // a theme of parts: the light round the cover (none as built)
+        boolean cm = ConsoleMode.on(a);
+        float coverR = cm ? PUi.dp(a, 4) : ThemeParts.radius(a, ThemeParts.Part.COVER, PUi.dp(a, 16));
+        cover.setBackground(PUi.round(PUi.col(a, R.color.bn_tint), coverR, cm ? PUi.col(a, R.color.bn_card_stroke) : 0, cm ? Math.max(1, PUi.dp(a, 1)) : 0));
+        cover.setForeground(cm ? null : ThemeParts.coverRim(a, PUi.dp(a, 16)));   // a theme of parts: the light round the cover (none as built)
         cover.setOutlineProvider(new ViewOutlineProvider() {
             @Override public void getOutline(View v, Outline o) { o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), coverR); }
         });
@@ -338,6 +342,16 @@ public final class GamePage {
         View scrim = at + 1 < frame.getChildCount() ? frame.getChildAt(at + 1) : null;   // Ui.page's scrim under the status bar, above both
         Panel side = new Panel(a);
         side.setOrientation(LinearLayout.VERTICAL);
+        if (ConsoleMode.on(a)) {
+            android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+            bg.setColor(Color.TRANSPARENT);
+            android.graphics.drawable.GradientDrawable edge = new android.graphics.drawable.GradientDrawable();
+            edge.setColor(PUi.col(a, R.color.bn_card_stroke));
+            android.graphics.drawable.LayerDrawable ld = new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[] {bg, edge});
+            ld.setLayerGravity(1, Gravity.END | Gravity.FILL_VERTICAL);
+            ld.setLayerWidth(1, Math.max(1, PUi.dp(a, 1)));
+            side.setBackground(ld);
+        }
         panelView = side;
         ImageView back = PUi.back(a, v -> backKey(a));
         side.addView(back, new LinearLayout.LayoutParams(PUi.dp(a, 40), PUi.dp(a, 40)));
@@ -402,7 +416,7 @@ public final class GamePage {
             int gutter = PUi.dp(a, a.getResources().getConfiguration().screenWidthDp < 360 ? 16 : 20);
             int edge = Math.max(gutter, (w - i.left - i.right - PUi.dp(a, 1040)) / 2);
             v.setPadding(edge + i.left + PUi.dp(a, PANEL_DP + GAP_DP), i.top + PUi.dp(a, 8), edge + i.right, i.bottom + PUi.dp(a, 24));
-            side.setPadding(0, i.top + PUi.dp(a, 8), 0, i.bottom + PUi.dp(a, 16));
+            side.setPadding(0, i.top + PUi.dp(a, 8), ConsoleMode.on(a) ? PUi.dp(a, 12) : 0, i.bottom + PUi.dp(a, 16));
             if (sp.leftMargin != edge + i.left) { sp.leftMargin = edge + i.left; side.setLayoutParams(sp); }
             if (scrim != null && scrim.getLayoutParams() != null && scrim.getLayoutParams().height != i.top) { scrim.getLayoutParams().height = i.top; scrim.requestLayout(); }
             return in;
@@ -612,6 +626,7 @@ public final class GamePage {
         t.setMinimumHeight(PUi.dp(a, 52));
         t.setPadding(PUi.dp(a, 8), PUi.dp(a, 6), PUi.dp(a, 10), PUi.dp(a, 6));
         t.setBackground(ThemeParts.pressable(a, ThemeParts.Part.CARD, PUi.col(a, R.color.bn_card), PUi.dp(a, 14), PUi.col(a, R.color.bn_card_stroke), PUi.dp(a, 1)));
+        if (ConsoleMode.on(a)) t.setBackground(PUi.ripple(a, PUi.round(PUi.col(a, R.color.bn_card), PUi.dp(a, 4), PUi.col(a, R.color.bn_card_stroke), Math.max(1, PUi.dp(a, 1)))));
         t.addView(rowTile(a, "update"), new LinearLayout.LayoutParams(PUi.dp(a, 36), PUi.dp(a, 36)));
         LinearLayout col = new LinearLayout(a);
         col.setOrientation(LinearLayout.VERTICAL);
@@ -652,6 +667,7 @@ public final class GamePage {
         t.setMinimumHeight(PUi.dp(a, 52));
         t.setPadding(PUi.dp(a, 8), PUi.dp(a, 6), PUi.dp(a, 10), PUi.dp(a, 6));
         t.setBackground(PUi.ripple(a, PUi.round(PUi.col(a, R.color.bn_card), PUi.dp(a, 14), PUi.col(a, R.color.bn_card_stroke), PUi.dp(a, 1))));
+        if (ConsoleMode.on(a)) t.setBackground(PUi.ripple(a, PUi.round(PUi.col(a, R.color.bn_card), PUi.dp(a, 4), PUi.col(a, R.color.bn_card_stroke), Math.max(1, PUi.dp(a, 1)))));
         t.addView(rowTile(a, "history"), new LinearLayout.LayoutParams(PUi.dp(a, 36), PUi.dp(a, 36)));
         LinearLayout col = new LinearLayout(a);
         col.setOrientation(LinearLayout.VERTICAL);
@@ -753,6 +769,7 @@ public final class GamePage {
         int pad = PUi.dp(a, upright ? 12 : 10);
         t.setPadding(pad, PUi.dp(a, upright ? 12 : 8), pad, PUi.dp(a, upright ? 12 : 8));
         t.setBackground(ThemeParts.pressable(a, ThemeParts.Part.CARD, quiet ? Color.TRANSPARENT : PUi.col(a, R.color.bn_card), PUi.dp(a, 16), PUi.col(a, R.color.bn_card_stroke), PUi.dp(a, 1)));
+        if (ConsoleMode.on(a)) t.setBackground(PUi.ripple(a, PUi.round(quiet ? Color.TRANSPARENT : PUi.col(a, R.color.bn_card), PUi.dp(a, 4), PUi.col(a, R.color.bn_card_stroke), Math.max(1, PUi.dp(a, 1)))));
         TextView ic = rowTile(a, ar.icon);
         t.addView(ic, new LinearLayout.LayoutParams(PUi.dp(a, 36), PUi.dp(a, 36)));
         LinearLayout col = new LinearLayout(a);
@@ -825,6 +842,7 @@ public final class GamePage {
         TextView t = PUi.text(c, "", 17, R.color.bn_text, 400);
         t.setGravity(Gravity.CENTER);
         t.setBackground(ThemeParts.surface(c, ThemeParts.Part.TILE, PUi.col(c, R.color.bn_tint), PUi.dp(c, 11), 0, 0));
+        if (ConsoleMode.on(c)) t.setBackground(null);
         t.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         t.setLayoutParams(new LinearLayout.LayoutParams(PUi.dp(c, 36), PUi.dp(c, 36)));
         Icons.tile(t, icon);
@@ -860,6 +878,7 @@ public final class GamePage {
             t.addView(game);
         }
         h.addView(t, PUi.weight());
+        ConsoleMode.styleHeader(h);
         p.addView(h);
         LinearLayout body = new LinearLayout(a);
         body.setOrientation(LinearLayout.VERTICAL);
@@ -926,6 +945,7 @@ public final class GamePage {
             if (named) PUi.add(body, PUi.section(a, g), body.getChildCount() == 0 ? 6 : 18);
             LinearLayout card = PUi.add(body, PUi.listCard(a), named ? 6 : (body.getChildCount() == 0 ? 4 : 12));
             for (View r : inOrder(got, rows)) card.addView(detach(r));
+            ConsoleMode.restyleTree(card);
             String info = got.info.get(g);
             if (info != null) {
                 TextView t = PUi.add(body, PUi.small(a, info), 6);

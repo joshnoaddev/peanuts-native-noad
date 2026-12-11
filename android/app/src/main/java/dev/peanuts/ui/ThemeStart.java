@@ -16,6 +16,7 @@ public class ThemeStart extends ContentProvider {
     @Override public boolean onCreate() {
         Context c = getContext();
         if (c instanceof Application) Themes.start((Application) c);
+        if (c instanceof Application && getClass() == ThemeStart.class) UiScale.start((Application) c);   // the launcher's process only: a game keeps the system's density
         return true;
     }
 
