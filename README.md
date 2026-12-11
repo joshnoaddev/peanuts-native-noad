@@ -17,6 +17,11 @@
 > [!NOTE]
 > Peanuts Native is in development. The current release is on the [releases page](https://github.com/igawa6/peanuts-native/releases). It is not affiliated with Nintendo.
 
+> [!IMPORTANT]
+> This repository is a fork of [Peanuts Native](https://github.com/igawa6/peanuts-native). I take no credit for
+> Peanuts Native itself: its engine, companions, game support and everything else belong to its authors and the
+> contributors listed under [Credits and license](#credits-and-license). My only additions here are extra UI work.
+
 ## Contents <!-- PEANUTS -->
 
 [Supported games](#supported-games) | [Features](#features) | [What you need](#what-you-need) | [Getting started](#getting-started) | [Settings](#settings-worth-knowing) | [Companions](#companions) | [FAQ](#faq) | [Contributing](#contributing) | [Credits](#credits-and-license) <!-- PEANUTS -->
