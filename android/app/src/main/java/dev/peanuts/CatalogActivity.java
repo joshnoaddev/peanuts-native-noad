@@ -25,6 +25,11 @@ import java.util.Locale;
  * device without the catalog (CompanionImport, the same installer); a game's Companion section opens this page for that with {@link #EXTRA_TITLE}.
  */
 public final class CatalogActivity extends Activity {
+    @Override public boolean dispatchTouchEvent(android.view.MotionEvent e) {
+        dev.peanuts.ui.TouchSink.feed(this, e);   // Console mode's press under a finger: it only watches
+        return super.dispatchTouchEvent(e);
+    }
+
     private final Handler ui = new Handler(Looper.getMainLooper());
     private LinearLayout list;
     private TextView status;
@@ -37,6 +42,7 @@ public final class CatalogActivity extends Activity {
         frame.setBackgroundColor(PUi.col(this, dev.nxnative.android.R.color.bn_bg));
         setContentView(frame);
         LinearLayout content = PUi.page(this, frame, 640);
+        dev.peanuts.ui.TouchSink.zone(content);   // Console mode: its controls give under a finger at once, as the console's
         content.addView(PUi.header(this, PUi.back(this, v -> finish()), "Dual-screen companions", PUi.button(this, "Refresh", PUi.Kind.TONAL, v -> load())));
         // Install from file: a .dsmod.zip on the device, for when the catalog cannot be reached (it shows with the catalog or without it)
         LinearLayout fileCard = PUi.add(content, PUi.listCard(this), 12);
@@ -48,6 +54,7 @@ public final class CatalogActivity extends Activity {
         list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
         PUi.add(content, list, 8);
+        dev.peanuts.ui.ConsoleMode.attachFooter(this, frame, content, new String[][] {{"B", "Back"}, {"A", "OK"}});   // Console mode: the console's footer (nothing out of it)
         forTitle = getIntent().getStringExtra(EXTRA_TITLE);
         if (forTitle == null) load();
         else {   // opened by a game's Companion section for its Install from file: the picker at once, and back to the game when it is done

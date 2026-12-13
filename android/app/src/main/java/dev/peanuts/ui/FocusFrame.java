@@ -15,14 +15,16 @@ import android.view.ViewTreeObserver;
  * frame was drawn far off to the right and only the background's faint focus tint, or Android's grey default highlight, showed: Check for updates on About
  * showed nothing at all. Here the frame follows the view's scroll back. It also says it shows the focus, so Android adds no grey highlight of its own.
  */
-public final class FocusFrame extends Drawable {
+public final class FocusFrame extends Drawable implements Drawable.Callback {
     private final View view;
     private final Drawable frame;
 
     private FocusFrame(View view, Drawable frame) {
         this.view = view;
         this.frame = frame;
+        frame.setCallback(this);   // a frame that moves (Console mode's breathing one) asks through this wrapper for its next frame
     }
+
 
     // the watcher by its window's decor; held weakly both ways (the observer holds the watcher, and the watcher reaches the decor through the view it lit)
     private static final java.util.Map<View, java.lang.ref.WeakReference<ViewTreeObserver.OnGlobalFocusChangeListener>> WATCHERS = new java.util.WeakHashMap<>();
@@ -39,6 +41,14 @@ public final class FocusFrame extends Drawable {
         if (before != null && o.isAlive()) o.removeOnGlobalFocusChangeListener(before);
         o.addOnGlobalFocusChangeListener(l);
     }
+
+    private static final java.util.Map<View, Boolean> OWN_RING = new java.util.WeakHashMap<>();
+
+    /** A round control that shows the focus with its own ring (Console Home's round buttons, the top bar's): PadFocus puts no frame on it */
+    public static void ownRing(View v) { OWN_RING.put(v, Boolean.TRUE); }
+
+    /** PadFocus.watch (PEANUTS hook): whether this view lights its own ring */
+    public static boolean ownsRing(View v) { return OWN_RING.containsKey(v); }
 
     /** PadFocus.watch (PEANUTS hook): the frame for this view, drawn where the view shows */
     public static Drawable at(View view, Drawable frame) {
@@ -64,4 +74,9 @@ public final class FocusFrame extends Drawable {
     @Override public void setAlpha(int alpha) { frame.setAlpha(alpha); }
     @Override public void setColorFilter(ColorFilter cf) { frame.setColorFilter(cf); }
     @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+
+    // the frame's own requests, passed on to the view through this wrapper
+    @Override public void invalidateDrawable(Drawable who) { invalidateSelf(); }
+    @Override public void scheduleDrawable(Drawable who, Runnable what, long when) { scheduleSelf(what, when); }
+    @Override public void unscheduleDrawable(Drawable who, Runnable what) { unscheduleSelf(what); }
 }

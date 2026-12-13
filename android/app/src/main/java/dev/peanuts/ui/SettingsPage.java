@@ -70,6 +70,7 @@ public final class SettingsPage {
         GamePage.left();   // and a game's page opens on its tiles again
         owner = a;
         pane = content;
+        TouchSink.zone(content);   // Console mode: its controls give under a finger at once (a new column each time Home builds a page)
         boolean cm = ConsoleMode.on(a);
         tablet = !cm && a.getResources().getConfiguration().smallestScreenWidthDp >= WIDE_DP;
         wide = cm ? a.getResources().getConfiguration().screenWidthDp >= WIDE_DP : (!tablet && a.getResources().getConfiguration().screenWidthDp >= WIDE_DP);
@@ -878,6 +879,7 @@ public final class SettingsPage {
         side.addView(col, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         FrameLayout.LayoutParams sp = new FrameLayout.LayoutParams(PUi.dp(a, SIDEBAR_DP), ViewGroup.LayoutParams.MATCH_PARENT);
         frame.addView(side, at + 1, sp);
+        TouchSink.zone(side);   // the sections' list, as the page
         scroll.setOnApplyWindowInsetsListener((v, in) -> {   // Ui.page's gutter and width, the sidebar in its left part
             Insets i = in.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
             int w = a.getResources().getDisplayMetrics().widthPixels;

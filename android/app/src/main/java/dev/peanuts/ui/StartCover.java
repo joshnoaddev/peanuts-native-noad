@@ -5,6 +5,7 @@ import android.content.ClipData;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
+import android.graphics.Color;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Outline;
@@ -46,6 +47,7 @@ public final class StartCover extends FrameLayout implements Choreographer.Frame
     private static final float BREATH = 0.03f;    // the peanut's size swings by 3 %
     private static final int FADE_MS = 400, FAST_POLL_MS = 250;
     private static final int COVER_DP = 176, RADIUS_DP = 18, ELEVATION_DP = 6;
+    private static final int CONSOLE_COVER_DP = 224, CONSOLE_RADIUS_DP = 4, DOT_MS = 420;   // Console mode's start: the art larger, near square; a dot every DOT_MS
 
     private static StartCover shown;   // this process's (one game screen at a time)
     private static FrameLayout root;
@@ -62,6 +64,9 @@ public final class StartCover extends FrameLayout implements Choreographer.Frame
     private final TextView title, letter;   // the name (null without one); the letter tile a game without a cover lifts out of Home with (null otherwise)
     private final Round round;
     private final boolean home, marks;   // Home's layer; the peanut and the name show (not on Home's layer while Smooth Experience is off)
+    private final boolean console;       // Console mode's start: the game's art on the plain ground, its name and "Now loading", as the console's
+    private final TextView loading;      // Console: "Now loading", its dots counting (null otherwise)
+    private int dots = -1;
     private Lift lift;
     private LinearLayout card;
     private View first;   // the card's Share log
@@ -150,6 +155,7 @@ public final class StartCover extends FrameLayout implements Choreographer.Frame
         this.lift = lift;
         this.home = home;
         this.marks = marks;
+        console = ConsoleMode.on(act);
         Motion.refresh(act);
         setClickable(true);   // nothing under it takes a touch while it shows
         setFocusable(NOT_FOCUSABLE);   // but no focus stop of its own: the focus highlight would grey the whole screen, and the card's buttons take the pad
@@ -159,7 +165,8 @@ public final class StartCover extends FrameLayout implements Choreographer.Frame
         back = new BananaBackgroundView(act);
         BackgroundFlow.clock(back);   // on the clock: Home's layer and the game's start screen drift as one
         g.addView(back, new LayoutParams(-1, -1));
-        back.setRunning(Motion.on());
+        back.setRunning(Motion.on() && !console);
+        if (console) back.setVisibility(GONE);   // Console: the plain ground, nothing drifting
         ground = g;
         addView(ground, new LayoutParams(-1, -1));
 
@@ -173,8 +180,8 @@ public final class StartCover extends FrameLayout implements Choreographer.Frame
 
         // PrepareCover's art: the cover, the peanut over its lower right corner (alone and larger when the game has no cover yet)
         Bitmap icon = cover(act, titleId);
-        int side = PUi.dp(act, COVER_DP), nut = PUi.dp(act, icon != null ? 104 : 140), out = PUi.dp(act, 44);
-        round = new Round(PUi.dp(act, RADIUS_DP));
+        int side = PUi.dp(act, console ? CONSOLE_COVER_DP : COVER_DP), nut = PUi.dp(act, icon != null ? 104 : 140), out = console ? 0 : PUi.dp(act, 44);
+        round = new Round(radius());
         FrameLayout art = new FrameLayout(act);
         art.setClipChildren(false);
         if (icon != null) {
@@ -193,6 +200,7 @@ public final class StartCover extends FrameLayout implements Choreographer.Frame
         peanut.setElevation(PUi.dp(act, 10));
         peanut.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         art.addView(peanut, new LayoutParams(nut, nut, icon != null ? Gravity.BOTTOM | Gravity.END : Gravity.CENTER));
+        if (console && icon != null) peanut.setVisibility(GONE);   // Console: the game's art alone (a game without art keeps the peanut in its place)
         if (icon == null && lift != null) {   // Home's letter tile comes out and turns into the peanut
             letter = PUi.tile(act, name, 140);
             letter.setElevation(PUi.dp(act, ELEVATION_DP));
@@ -200,21 +208,31 @@ public final class StartCover extends FrameLayout implements Choreographer.Frame
         } else letter = null;
         col.addView(art, new LinearLayout.LayoutParams(-2, -2));
         if (name != null && !name.isEmpty() && !"null".equals(name)) {
-            title = PUi.text(act, name, 22, R.color.bn_text, 700);
+            title = PUi.text(act, name, console ? 20 : 22, R.color.bn_text, console ? 600 : 700);
             title.setGravity(Gravity.CENTER);
             title.setMaxLines(2);
             LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(PUi.dp(act, 420), -2);
             tp.topMargin = PUi.dp(act, 18);
             col.addView(title, tp);
         } else title = null;
+        if (console) {
+            loading = PUi.text(act, "Now loading", 14, R.color.bn_text_2, 600);
+            loading.setGravity(Gravity.CENTER);
+            loading.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+            lp.topMargin = PUi.dp(act, title != null ? 6 : 18);
+            col.addView(loading, lp);
+            showDots(Motion.on() ? 0 : 3);
+        } else loading = null;
         setContentDescription((name != null ? name + ": " : "") + "starting");
         if (home) setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);   // Home's layer is only the picture; the game's start screen says it
         addView(col, new LayoutParams(-2, -2, Gravity.CENTER));
-        if (!marks) { peanut.setAlpha(0f); if (title != null) title.setAlpha(0f); }
+        if (!marks) { peanut.setAlpha(0f); if (title != null) title.setAlpha(0f); if (loading != null) loading.setAlpha(0f); }
         if (lift != null) {   // nothing of the start screen before its first pose (Home's layer: only the cover, over its tile)
             if (home) ground.setAlpha(0f);
             peanut.setAlpha(0f);
             if (title != null) title.setAlpha(0f);
+            if (loading != null) loading.setAlpha(0f);
         }
     }
 
@@ -262,6 +280,7 @@ public final class StartCover extends FrameLayout implements Choreographer.Frame
             peanut.setAlpha(mark);
             peanut.setTranslationY(letter != null ? 0f : p.rise);
             if (title != null) { title.setAlpha(p.mark); title.setTranslationY(p.rise); }
+            if (loading != null) { loading.setAlpha(p.mark); loading.setTranslationY(p.rise); }
         }
         if (p.done) endLift();
         else postInvalidateOnAnimation();
@@ -279,7 +298,7 @@ public final class StartCover extends FrameLayout implements Choreographer.Frame
         l.restX = at[0] + m.getLeft();
         l.restY = at[1] + m.getTop();
         l.restSize = m.getWidth();
-        l.restRadius = m == img ? PUi.dp(a, RADIUS_DP) : PUi.dp(a, 16);
+        l.restRadius = m == img ? radius() : PUi.dp(a, 16);
         l.measured = true;
         return true;
     }
@@ -295,11 +314,25 @@ public final class StartCover extends FrameLayout implements Choreographer.Frame
             m.setScaleX(1f); m.setScaleY(1f); m.setTranslationX(0f); m.setTranslationY(0f); m.setTranslationZ(0f);
             m.setAlpha(m == letter ? 0f : 1f);
         }
-        if (img != null) { round.r = PUi.dp(a, RADIUS_DP); img.invalidateOutline(); }
+        if (img != null) { round.r = radius(); img.invalidateOutline(); }
         ground.setAlpha(1f);
         peanut.setTranslationY(0f);
         peanut.setAlpha(marks ? 1f : 0f);
         if (title != null) { title.setTranslationY(0f); title.setAlpha(marks ? 1f : 0f); }
+        if (loading != null) { loading.setTranslationY(0f); loading.setAlpha(marks ? 1f : 0f); }
+    }
+
+    /** The cover's corners at rest: the console's near-square art in Console mode, PrepareCover's round card otherwise */
+    private float radius() { return PUi.dp(a, console ? CONSOLE_RADIUS_DP : RADIUS_DP); }
+
+    /** "Now loading" with n of its three dots showing; the others are there but clear, so the words never move */
+    private void showDots(int n) {
+        if (loading == null || n == dots) return;
+        dots = n;
+        android.text.SpannableString s = new android.text.SpannableString("Now loading...");
+        int from = "Now loading".length() + n;
+        if (from < s.length()) s.setSpan(new android.text.style.ForegroundColorSpan(Color.TRANSPARENT), from, s.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        loading.setText(s);
     }
 
     private boolean rested;   // the start's motion is over here (endLift ran)
@@ -317,7 +350,7 @@ public final class StartCover extends FrameLayout implements Choreographer.Frame
         boolean run = on && Motion.on() && isAttachedToWindow();
         if (run && !posted) { posted = true; Choreographer.getInstance().postFrameCallback(this); }
         else if (!run && posted) { posted = false; Choreographer.getInstance().removeFrameCallback(this); }
-        if (!run) { peanut.setScaleX(1f); peanut.setScaleY(1f); }
+        if (!run) { peanut.setScaleX(1f); peanut.setScaleY(1f); if (loading != null && card == null) showDots(3); }
     }
 
     /** The breath: in step with StartView's ring, which follows the same clock */
@@ -325,6 +358,7 @@ public final class StartCover extends FrameLayout implements Choreographer.Frame
         posted = false;
         if (card != null || leaving) return;
         long now = SystemClock.uptimeMillis();
+        if (loading != null) showDots((int) (now / DOT_MS % 4));
         float p = now % (2 * BREATH_MS) / (float) BREATH_MS, s = 1f + BREATH * EASE.getInterpolation(p <= 1f ? p : 2f - p);
         peanut.setScaleX(s);
         peanut.setScaleY(s);
@@ -334,6 +368,7 @@ public final class StartCover extends FrameLayout implements Choreographer.Frame
 
     /** The start stopped: the peanut still, a card with what happened, Share log and Close; the controller's focus on Share log */
     private void failed(boolean afterFirstFrame) {
+        if (loading != null) loading.setVisibility(GONE);   // not loading any more: the card says what happened
         setAnimating(false);
         back.setRunning(false);
         if (card != null) return;

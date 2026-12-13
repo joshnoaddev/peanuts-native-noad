@@ -146,3 +146,6 @@ It lives under `dm/host/android/` so the Mac and iPhone builds do not include it
 from Recompia revision `75dae2f2ccdada74e6b8ba12ea7de30560a84221`, whose file carries `SPDX-License-Identifier: GPL-3.0-or-later`.
 The Android adaptation keeps the game's original aspect field and corrects its completed projection. The GPL implementation lives under
 `dm/host/android/` so the Mac and iPhone host builds do not include it; the MIT files retain their own license.
+
+The shell-crack sound of Console mode's intro (`android/app/src/main/res/raw/peanut_crack.wav`) is a 0.65-second cut of the "Cracking Peanuts Sound Effect",
+published on YouTube as a free, royalty-free sound effect for anyone to use. Thanks to its author.

@@ -38,6 +38,11 @@ import java.util.List;
  * the ground and whether one picture spans both screens; two small icons export Custom to a file and import one.
  */
 public final class ThemePage extends Activity {
+    @Override public boolean dispatchTouchEvent(android.view.MotionEvent e) {
+        TouchSink.feed(this, e);   // Console mode's press under a finger: it only watches
+        return super.dispatchTouchEvent(e);
+    }
+
     public static final int REQUEST = 87;
     private static final int REQ_PICTURE = 90, REQ_IMPORT = 91, REQ_EXPORT = 92, REQ_CUSTOM = 93;
     private static final String TAG = "PeanutsThemes", CHANGED = "changed", MODE = "mode", MODE_CUSTOM = "custom", OPEN_CUSTOM = "open_custom";
@@ -57,6 +62,7 @@ public final class ThemePage extends Activity {
         frame.addView(new BananaBackgroundView(this), new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         setContentView(frame);
         LinearLayout content = PUi.page(this, frame, 900);
+        TouchSink.zone(content);   // Console mode: its controls give under a finger at once, as the console's
         ((View) content.getParent()).setFocusable(false);
         String now = Themes.current(this);
         customPage = MODE_CUSTOM.equals(getIntent().getStringExtra(MODE));
@@ -85,7 +91,7 @@ public final class ThemePage extends Activity {
         PUi.add(content, grid, 12);
         TextView hint = PUi.small(this, "A tap uses the theme at once; Custom opens its own page. Classic is the app's own look.");
         PUi.add(content, hint, 12);
-        ConsoleMode.attachFooter(this, frame, content, new String[][] {{"B", "Back"}, {"A", "Select"}});
+        ConsoleMode.attachFooter(this, frame, content, new String[][] {{"B", "Back"}, {"A", "OK"}});   // the console's word, as every Console page
         if (first != null) first.setFocusedByDefault(true);
         watchFocus();
         if (getIntent().getBooleanExtra(OPEN_CUSTOM, false)) {   // Custom was just chosen: its page comes up over this one, in its look
@@ -206,12 +212,13 @@ public final class ThemePage extends Activity {
     private View glassRow(String now) {
         Context c = this;
         LinearLayout card = PUi.listCard(c);
-        boolean can = Themes.bends(now);
+        boolean console = ConsoleMode.on(c), can = Themes.bends(now) && !console;   // Console mode keeps its panels solid: a theme gives it colours and a background
         PUi.Setting row = new PUi.Setting(c, "", "Glass", null).toggle(c, can && PeanutsPrefs.glassPanels(c), (b, on) -> {
             PeanutsPrefs.glassPanels(c, on);
             again(Themes.current(c));
         });
-        row.value(!can ? Themes.name(now) + " has no background for glass to bend."
+        row.value(console ? "Console mode keeps its panels solid. The theme gives it its colours and background."
+                : !can ? Themes.name(now) + " has no background for glass to bend."
                 : "Panels of clear glass that bend your theme's background, a gliding focus ring and soft springs.");
         if (!can) {
             row.toggle.setEnabled(false);

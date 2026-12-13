@@ -66,7 +66,10 @@ public final class PUi {
         return new RippleDrawable(ColorStateList.valueOf(0x336B4423), shape, mask);
     }
 
-    public static Typeface face(int weight) { return Typeface.create(Typeface.SANS_SERIF, weight, false); }
+    public static Typeface face(int weight) {
+        Typeface console = ConsoleFont.face(weight);   // Console mode: the console's own font, from the player's firmware (ConsoleFont)
+        return console != null ? console : Typeface.create(Typeface.SANS_SERIF, weight, false);
+    }
 
     /** A vector icon (res/drawable/ic_*.xml) tinted with a palette color */
     public static Drawable icon(Context c, int drawable, int colorRes) {

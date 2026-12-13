@@ -296,6 +296,9 @@ public final class PeanutsPrefs {
     /** Console mode (dev.peanuts.ui.ConsoleMode): turns Home, menus, dialogs, focus ring, in-game menus and sounds into the Nintendo Switch look */
     public static boolean consoleUi(Context c) { return of(c).getBoolean("console_ui", false); }
     public static void consoleUi(Context c, boolean on) { of(c).edit().putBoolean("console_ui", on).commit(); syncConsolePanel(c); }
+    /** Settings › App › Look › Start in Console mode: the app opens on Console Home (on) or in the classic look (off, the default), whatever it was left in */
+    public static boolean consoleStart(Context c) { return of(c).getBoolean("console_start", false); }
+    public static void consoleStart(Context c, boolean on) { of(c).edit().putBoolean("console_start", on).apply(); }
     public static String consolePrevView(Context c) { return of(c).getString("console_prev_view", null); }
     public static void consolePrevView(Context c, String key) { put(c, "console_prev_view", key); }
     public static String consolePrevTheme(Context c) { return of(c).getString("console_prev_theme", null); }

@@ -17,6 +17,7 @@ import android.graphics.drawable.LayerDrawable;
 import android.os.BatteryManager;
 import android.text.TextUtils;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
@@ -66,11 +67,37 @@ public final class ConsoleMode {
     /** Enables or disables Console mode, saving or restoring prior Peanuts preferences */
     public static void set(Activity a, boolean enable) {
         if (a == null || enable == on(a)) return;
-        if (enable && Motion.on() && ConsoleIntro.show(a, () -> apply(a, true))) return;
+        if (switching == a) return;   // a second press while the way in or out plays: once only (twice would switch twice and save Console's theme as the player's)
+        boolean moves = Motion.consoleMoves(a);
+        if (enable && moves && ConsoleIntro.show(a, () -> apply(a, true))) { switching = a; return; }
+        if (!enable && moves) { switching = a; ConsoleEntrance.leave(a, () -> apply(a, false)); return; }   // the way out: Console's parts step away, then the classic look comes in
         apply(a, enable);
     }
 
+    /**
+     * ThemeStart, the launcher's process starting (the app opened): Console mode as Settings › App › Look › Start in Console mode says, before any screen
+     * is made: off (the default), the app always opens in Peanuts Native's classic look, whatever it was left in; on, it opens on Console Home
+     */
+    static void atStart(Context c) {
+        boolean want = PeanutsPrefs.consoleStart(c);
+        if (want != on(c)) switchPrefs(c, want);
+    }
+
+    /** The activity whose way in or out plays now (set), null otherwise; made again after it, so the next activity starts free */
+    private static Activity switching;
+
     private static void apply(Activity a, boolean enable) {
+        switching = null;
+        if (enable == on(a)) return;   // already switched (a late second call): nothing twice
+        switchPrefs(a, enable);
+        Sounds.play(a, enable ? UiTones.OPEN : UiTones.BACK);
+        BottomScreen.restyle();
+        if (Motion.consoleMoves(a)) easeInNext(a, enable);
+        a.recreate();
+    }
+
+    /** Console mode's preferences in or out: the player's own view, theme, sounds and glass kept on the way in and given back on the way out */
+    private static void switchPrefs(Context a, boolean enable) {
         if (enable) {
             PeanutsPrefs.consolePrevView(a, PeanutsPrefs.homeView(a));
             PeanutsPrefs.consolePrevTheme(a, Themes.current(a));
@@ -87,36 +114,102 @@ public final class ConsoleMode {
                 ThemeParts.changed();
                 PeanutsPrefs.syncConsolePanel(a);
             }
-            Sounds.play(a, UiTones.OPEN);
         } else {
             PeanutsPrefs.consoleUi(a, false);
             String prevView = PeanutsPrefs.consolePrevView(a);
             if (prevView != null && !prevView.isEmpty()) PeanutsPrefs.homeView(a, prevView);
             PeanutsPrefs.glassPanels(a, PeanutsPrefs.consolePrevGlass(a));
             Sounds.on(a, PeanutsPrefs.consolePrevSounds(a));
-            String prevTheme = PeanutsPrefs.consolePrevTheme(a);
-            if (prevTheme != null && !prevTheme.isEmpty()) {
+            String prevTheme = PeanutsPrefs.consolePrevTheme(a), cur = Themes.current(a);
+            boolean consoleTheme = Themes.CONSOLEDARK.equals(cur) || Themes.CONSOLELIGHT.equals(cur);
+            if (consoleTheme && prevTheme != null && !prevTheme.isEmpty()) {   // a theme the player chose while in Console mode (Aurora, Paper...) stays theirs
                 Themes.choose(a, prevTheme);
             } else {
                 ThemeParts.changed();
                 PeanutsPrefs.syncConsolePanel(a);
             }
-            Sounds.play(a, UiTones.BACK);
         }
-        BottomScreen.restyle();
-        a.recreate();
     }
+
+    /**
+     * Console Home comes in once the activity is made again in the new look (ConsoleEntrance), instead of appearing at once. The watch ends with the
+     * first new activity, or after a few seconds if none comes
+     */
+    private static void easeInNext(Activity old, boolean console) {
+        android.app.Application app = old.getApplication();
+        android.os.Handler ui = new android.os.Handler(android.os.Looper.getMainLooper());
+        android.app.Application.ActivityLifecycleCallbacks[] watch = new android.app.Application.ActivityLifecycleCallbacks[1];
+        Runnable stop = () -> { if (watch[0] != null) { app.unregisterActivityLifecycleCallbacks(watch[0]); watch[0] = null; } };
+        watch[0] = new android.app.Application.ActivityLifecycleCallbacks() {
+            @Override public void onActivityPostCreated(Activity a, android.os.Bundle saved) {
+                if (a == old || a.getClass() != old.getClass()) return;
+                stop.run();
+                if (console) easeIn(a); else ConsoleEntrance.fadeIn(a);   // Console Home's parts one after another; the classic look comes up whole
+            }
+            @Override public void onActivityCreated(Activity a, android.os.Bundle saved) {}
+            @Override public void onActivityStarted(Activity a) {}
+            @Override public void onActivityResumed(Activity a) {}
+            @Override public void onActivityPaused(Activity a) {}
+            @Override public void onActivityStopped(Activity a) {}
+            @Override public void onActivitySaveInstanceState(Activity a, android.os.Bundle out) {}
+            @Override public void onActivityDestroyed(Activity a) {}
+        };
+        app.registerActivityLifecycleCallbacks(watch[0]);
+        ui.postDelayed(stop, 4000);
+    }
+
+    private static void easeIn(Activity a) { ConsoleEntrance.play(a); }   // the page fades up and its parts slide in one after another
 
     // ---- Focus & Switch Horizon OS styling primitives ----
 
-    /** Switch-style rectangular cyan/blue focus border with faint accent wash */
-    public static Drawable focusFrame(Context c) {
-        int accent = PUi.col(c, R.color.bn_accent);
-        GradientDrawable d = new GradientDrawable();
-        d.setColor((accent & 0x00FFFFFF) | 0x1C000000);
-        d.setStroke(PUi.dp(c, 3), accent);
-        d.setCornerRadius(PUi.dp(c, 4));
-        return d;
+    /** The console's focus frame on any control (PadFocus): the accent's 3 dp edge over a faint wash, 4 dp corners, breathing while it shows (Breathing) */
+    public static Drawable focusFrame(Context c) { return new Breathing(c); }
+
+    /**
+     * The frame that breathes, as a console's cursor: its edge eases between the theme's accent and a lighter tint of it, 1.4 s each way. Driven by its own
+     * drawing (it asks for the next frame while it is drawn), so it moves only while it shows on a control and stops with nothing to stop when that control
+     * loses the focus; still under reduced motion
+     */
+    static final class Breathing extends Drawable {
+        private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG), edge = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final int accent, light;
+        private final float corner, stroke;
+        private final android.graphics.RectF r = new android.graphics.RectF();
+
+        Breathing(Context c) {
+            accent = PUi.col(c, R.color.bn_accent);
+            light = blend(accent, Color.WHITE, 0.45f);
+            corner = PUi.dp(c, 4);
+            stroke = PUi.dp(c, 3);
+            fill.setColor((accent & 0x00FFFFFF) | 0x1C000000);
+            edge.setStyle(Paint.Style.STROKE);
+            edge.setStrokeWidth(stroke);
+        }
+
+        private static int blend(int a, int b, float t) {
+            return Color.rgb(Math.round(Color.red(a) + (Color.red(b) - Color.red(a)) * t), Math.round(Color.green(a) + (Color.green(b) - Color.green(a)) * t),
+                    Math.round(Color.blue(a) + (Color.blue(b) - Color.blue(a)) * t));
+        }
+
+        @Override public void draw(android.graphics.Canvas c) {
+            boolean moves = Motion.on();
+            float t = 0f;
+            if (moves) {
+                long ms = android.os.SystemClock.uptimeMillis() % 2800;
+                float u = ms < 1400 ? ms / 1400f : (2800 - ms) / 1400f;
+                t = (float) (0.5 - 0.5 * Math.cos(Math.PI * u));   // eases at both ends
+            }
+            r.set(getBounds());
+            r.inset(stroke / 2f, stroke / 2f);
+            c.drawRoundRect(r, corner, corner, fill);
+            edge.setColor(blend(accent, light, t));
+            c.drawRoundRect(r, corner, corner, edge);
+            if (moves) invalidateSelf();   // the next frame, while this one is drawn
+        }
+
+        @Override public void setAlpha(int alpha) { fill.setAlpha(alpha * 0x1C / 255); edge.setAlpha(alpha); }
+        @Override public void setColorFilter(android.graphics.ColorFilter cf) { edge.setColorFilter(cf); }
+        @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
     }
 
     /** Switch System Settings left-edge accent indicator bar for the selected sidebar item */
@@ -306,93 +399,158 @@ public final class ConsoleMode {
         return b;
     }
 
-    /** Console Home status bar: user profile on left; active Console mode button, live clock, and battery on right */
+    /**
+     * A round control of the top bar as the console's (and as Console Home's round buttons, ConsoleHome.ActionRow): the cursor lights its ring in the
+     * accent with a quick swell and the tile's focus size; a finger sinks it while held; a touch screen's first tap chooses it, the second (or A) runs
+     * run. ring is its circle, drawn with rest (its quiet edge) when the cursor is elsewhere
+     */
+    static void switchFeel(View v, android.graphics.drawable.GradientDrawable ring, int rest, int restColor, Runnable run) {
+        Context c = v.getContext();
+        int accent = PUi.col(c, R.color.bn_accent), lit = Math.max(3, PUi.dp(c, 3));
+        ring.setStroke(rest, restColor);
+        v.setFocusable(true);
+        v.setFocusableInTouchMode(true);
+        v.setClickable(true);
+        v.setDefaultFocusHighlightEnabled(false);
+        FocusFrame.ownRing(v);
+        final android.animation.ValueAnimator[] pop = new android.animation.ValueAnimator[1];
+        v.setOnFocusChangeListener((x, has) -> {
+            if (pop[0] != null) pop[0].cancel();
+            ring.setStroke(has ? lit : rest, has ? accent : restColor);
+            if (has && Motion.on()) {
+                pop[0] = android.animation.ValueAnimator.ofFloat(0f, 1f);
+                pop[0].setDuration(120);
+                pop[0].setInterpolator(Motion.LINEAR);
+                pop[0].addUpdateListener(an -> ring.setStroke(lit + Math.round(PUi.dp(c, 2) * (float) Math.sin(Math.PI * Math.pow((float) an.getAnimatedValue(), 0.5))), accent));
+                pop[0].start();
+            }
+            Motion.focus(x, has, false);
+        });
+        v.setOnTouchListener((x, e) -> {
+            if (!Motion.on()) return false;
+            switch (e.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    x.animate().cancel();
+                    x.animate().scaleX(x.getScaleX() * 0.92f).scaleY(x.getScaleY() * 0.92f).setDuration(60).setInterpolator(Motion.OUT).start();
+                    break;
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL: {
+                    boolean over = e.getX() >= 0 && e.getY() >= 0 && e.getX() <= x.getWidth() && e.getY() <= x.getHeight();
+                    float to = x.isFocused() || e.getActionMasked() == MotionEvent.ACTION_UP && over ? Motion.FOCUSED_SCALE : 1f;
+                    x.animate().cancel();
+                    x.animate().scaleX(to).scaleY(to).setDuration(Motion.SNAP).setInterpolator(Motion.OUT).start();
+                    break;
+                }
+            }
+            return false;
+        });
+        v.setOnClickListener(x -> {
+            Haptics.play(x, Haptics.Word.CLICK);
+            if (run != null) animatePress(x, run);
+        });
+    }
+
+    static final String TOP_TAG = "console:top", AVATAR_TAG = "console:avatar";
+
+    /**
+     * Console Home status bar, as the console's: every user's picture at the left (46 units across, 57 apart, the first one's middle 50 units down and 47
+     * in), and at the right the way back to the classic look, the clock, the Wi-Fi mark and the battery (ConsoleHome.Grid). Library.consoleAlign puts the
+     * first picture where the console's stands once laid out
+     */
     public static LinearLayout topStatusBar(Activity a, Runnable onExit) {
         LinearLayout bar = PUi.row(a);
+        bar.setTag(TOP_TAG);
         bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.setMinimumHeight(PUi.dp(a, 54));
-        bar.setPadding(PUi.dp(a, 2), PUi.dp(a, 6), PUi.dp(a, 2), PUi.dp(a, 2));
+        float u = ConsoleHome.Grid.u(a);
+        bar.setMinimumHeight(Math.round(ConsoleHome.Grid.TOP_BAR * u));
+        int sw = a.getResources().getConfiguration().screenWidthDp;
+        bar.setPadding(PUi.dp(a, Math.max(2, Math.round(sw * 0.022f))), 0, Math.round(15 * u), 0);
 
-        boolean compact = a.getResources().getConfiguration().screenWidthDp
-                < 440 * a.getResources().getConfiguration().fontScale;
-        // Left: user avatar and profile name
-        FrameLayout avatarWrap = new FrameLayout(a);
-        int av = PUi.dp(a, 44);
-        String userName = "Player";
-        View avatarContent = null;
-        try {
-            List<UsersPort.User> users = UsersPort.list(a);
-            if (users != null && !users.isEmpty()) {
-                String def = UsersPort.defaultUid(a);
-                UsersPort.User active = users.get(0);
-                int idx = 0;
-                for (int i = 0; i < users.size(); i++) {
-                    if (users.get(i).uid.equals(def)) { active = users.get(i); idx = i; break; }
-                }
-                userName = active.name;
-                avatarContent = UserFace.box(a, active.name, UserPictures.of(a.getFilesDir(), active.uid, idx), 40, 20, false);
+        // Left: the users' pictures, each a way to who plays (Settings, Users), as the console's; the one who plays first
+        List<UsersPort.User> users = null;
+        String def = null;
+        try { users = UsersPort.list(a); def = UsersPort.defaultUid(a); } catch (RuntimeException ignored) { /* one monogram circle below */ }
+        int av = Math.round(ConsoleHome.Grid.AVATAR * u), inner = av - PUi.dp(a, 4), innerDp = Math.max(24, Math.round(inner / a.getResources().getDisplayMetrics().density));
+        List<Integer> order = new java.util.ArrayList<>();
+        if (users != null) {
+            for (int k = 0; k < users.size(); k++) if (users.get(k).uid.equals(def)) order.add(k);
+            for (int k = 0; k < users.size() && order.size() < 8; k++) if (!order.contains(k)) order.add(k);
+        }
+        if (order.isEmpty()) order.add(-1);
+        for (int n = 0; n < order.size(); n++) {
+            int idx = order.get(n);
+            UsersPort.User user = idx >= 0 ? users.get(idx) : null;
+            String userName = user != null ? user.name : "Player";
+            FrameLayout avatarWrap = new FrameLayout(a);
+            View avatarContent = null;
+            if (user != null) {
+                try { avatarContent = UserFace.box(a, user.name, UserPictures.of(a.getFilesDir(), user.uid, idx), innerDp, innerDp / 2, false); }
+                catch (RuntimeException ignored) { /* the monogram */ }
             }
-        } catch (RuntimeException ignored) { /* fallback monogram circle below */ }
-        if (avatarContent == null) {
-            TextView mono = PUi.text(a, "P", 16, R.color.bn_text, 800);
-            mono.setGravity(Gravity.CENTER);
-            mono.setBackground(PUi.round(PUi.col(a, R.color.bn_card), PUi.dp(a, 20), 0, 0));
-            avatarContent = mono;
+            if (avatarContent == null) {
+                TextView mono = PUi.text(a, userName.isEmpty() ? "P" : userName.substring(0, 1).toUpperCase(java.util.Locale.ROOT), 16, R.color.bn_text, 800);
+                mono.setGravity(Gravity.CENTER);
+                mono.setBackground(PUi.round(PUi.col(a, R.color.bn_card), inner / 2, 0, 0));
+                avatarContent = mono;
+            }
+            avatarWrap.addView(avatarContent, new FrameLayout.LayoutParams(inner, inner, Gravity.CENTER));
+            android.graphics.drawable.GradientDrawable face = new android.graphics.drawable.GradientDrawable();
+            face.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+            face.setColor(PUi.col(a, R.color.bn_card));
+            avatarWrap.setBackground(face);
+            avatarWrap.setContentDescription(userName + ", users");
+            avatarWrap.setTooltipText(userName);
+            avatarWrap.setId(View.generateViewId());
+            if (n == 0) avatarWrap.setTag(AVATAR_TAG);
+            switchFeel(avatarWrap, face, Math.max(2, PUi.dp(a, 2)), PUi.col(a, R.color.bn_card_stroke), () -> {
+                if (BottomScreen.toSettings()) SettingsPage.go(a, "Users");
+            });
+            LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(av, av);
+            if (n > 0) alp.setMarginStart(Math.round((ConsoleHome.Grid.AVATAR_PITCH - ConsoleHome.Grid.AVATAR) * u));
+            bar.addView(avatarWrap, alp);
         }
-        avatarWrap.addView(avatarContent, new FrameLayout.LayoutParams(PUi.dp(a, 40), PUi.dp(a, 40), Gravity.CENTER));
-        avatarWrap.setBackground(PUi.round(PUi.col(a, R.color.bn_card), PUi.dp(a, 22), PUi.col(a, R.color.bn_card_stroke), Math.max(2, PUi.dp(a, 2))));
-        bar.addView(avatarWrap, new LinearLayout.LayoutParams(av, av));
+        bar.addView(PUi.spacer(a));
 
-        TextView uname = PUi.text(a, userName, 14, R.color.bn_text_2, 600);
-        uname.setSingleLine(true);
-        uname.setEllipsize(TextUtils.TruncateAt.END);
-        LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
-        np.setMarginStart(PUi.dp(a, 10));
-        np.setMarginEnd(PUi.dp(a, 10));
-        bar.addView(uname, np);
-
-        // Right cluster: active "Console mode" toggle pill + clock + battery
-        LinearLayout pill = PUi.row(a);
-        pill.setGravity(Gravity.CENTER);
-        pill.setMinimumHeight(PUi.dp(a, 44));
-        pill.setMinimumWidth(PUi.dp(a, 44));
-        pill.setPadding(PUi.dp(a, 10), 0, PUi.dp(a, 12), 0);
-        pill.setBackground(PUi.ripple(a, PUi.round(PUi.col(a, R.color.bn_card), PUi.dp(a, 17), PUi.col(a, R.color.bn_accent), Math.max(2, PUi.dp(a, 1.5f)))));
-        if (compact) {
-            ImageView mode = new ImageView(a);
-            mode.setImageDrawable(Icons.get(a, "view_console", Icons.Ink.NORMAL));
-            mode.setImageTintList(ColorStateList.valueOf(PUi.col(a, R.color.bn_accent)));
-            pill.addView(mode, new LinearLayout.LayoutParams(PUi.dp(a, 20), PUi.dp(a, 20)));
-        } else {
-            TextView pillText = PUi.text(a, "Console mode", 13, R.color.bn_accent, 700);
-            pillText.setSingleLine(true);
-            pill.addView(pillText);
-        }
-        pill.setFocusable(true);
-        pill.setClickable(true);
-        pill.setContentDescription("Console mode on. Tap to exit");
-        pill.setOnClickListener(v -> {
-            Haptics.play(v, Haptics.Word.CLICK);
-            if (onExit != null) animatePress(v, onExit);
-        });
-        bar.addView(pill, PUi.wrap());
+        // Right: the way back to the classic look, a quiet round button as the avatar's (the library's covers icon in it: where it leads), then the clock and
+        // the battery. A 44 dp place to tap round a 34 dp circle, so it sits as small as the bar's other marks
+        FrameLayout pill = new FrameLayout(a);
+        int ring = PUi.dp(a, 34), place = PUi.dp(a, 44), inset = (place - ring) / 2;
+        android.graphics.drawable.GradientDrawable disc = new android.graphics.drawable.GradientDrawable();
+        disc.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+        disc.setColor(PUi.col(a, R.color.bn_card));
+        disc.setStroke(Math.max(1, PUi.dp(a, 1)), PUi.col(a, R.color.bn_card_stroke));
+        pill.setBackground(new android.graphics.drawable.InsetDrawable(disc, inset));
+        ImageView mode = new ImageView(a);
+        mode.setImageDrawable(Icons.get(a, "view_covers", Icons.Ink.NORMAL));
+        mode.setImageTintList(ColorStateList.valueOf(PUi.col(a, R.color.bn_text_2)));
+        mode.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        pill.addView(mode, new FrameLayout.LayoutParams(PUi.dp(a, 16), PUi.dp(a, 16), Gravity.CENTER));
+        pill.setContentDescription("Leave Console mode");
+        pill.setTooltipText("Leave Console mode");
+        switchFeel(pill, disc, Math.max(1, PUi.dp(a, 1)), PUi.col(a, R.color.bn_card_stroke), onExit);
+        bar.addView(pill, new LinearLayout.LayoutParams(place, place));
 
         TextClock clock = new TextClock(a);
         clock.setFormat12Hour("h:mm a");
         clock.setFormat24Hour("HH:mm");
-        clock.setTextSize(16);
-        clock.setTypeface(PUi.face(700));
+        ConsoleHome.Grid.text(clock, a, ConsoleHome.Grid.TEXT);   // the console's clock: 21 units, not bold
+        clock.setTypeface(PUi.face(500));
         clock.setTextColor(PUi.col(a, R.color.bn_text));
         clock.setSingleLine(true);
         clock.setFontFeatureSettings("tnum");
         clock.setIncludeFontPadding(false);
         LinearLayout.LayoutParams cp = PUi.wrap();
-        cp.setMarginStart(PUi.dp(a, 14));
+        cp.setMarginStart(Math.round(22 * u));
         bar.addView(clock, cp);
+
+        WifiMark wifi = new WifiMark(a);   // the console's: the Wi-Fi mark between the clock and the battery
+        LinearLayout.LayoutParams wp = new LinearLayout.LayoutParams(Math.round(17 * u), Math.round(14 * u));
+        wp.setMarginStart(Math.round(23 * u));
+        bar.addView(wifi, wp);
 
         BatteryBadge bat = new BatteryBadge(a);
         LinearLayout.LayoutParams bp = PUi.wrap();
-        bp.setMarginStart(PUi.dp(a, 10));
+        bp.setMarginStart(Math.round(20 * u));
         bar.addView(bat, bp);
 
         return bar;
@@ -464,7 +622,9 @@ public final class ConsoleMode {
             @Override public void onViewAttachedToWindow(View v) {}
             @Override public void onViewDetachedFromWindow(View v) {
                 v.removeOnAttachStateChangeListener(this);
-                if (bar.getParent() == frame) frame.removeView(bar);
+                // after this pass, never in it: a page closing detaches the whole window, and the frame is walking its children then; taking one out of
+                // that walk left a null where it was (the crash on choosing a theme, ViewGroup.dispatchDetachedFromWindow)
+                new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> { if (bar.getParent() == frame) frame.removeView(bar); });
             }
         });
         bar.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
@@ -481,6 +641,62 @@ public final class ConsoleMode {
     }
 
     /** Switch-style horizontal battery percentage + gauge for the Home top status bar */
+    /**
+     * The console's Wi-Fi mark: a dot and two arcs over it, in the text colour; faint while the device has no network that reaches the internet. Follows
+     * the default network while it shows
+     */
+    private static final class WifiMark extends View {
+        private final android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.RectF r = new android.graphics.RectF();
+        private boolean online = true;
+        private android.net.ConnectivityManager.NetworkCallback cb;
+
+        WifiMark(Context c) {
+            super(c);
+            p.setColor(PUi.col(c, R.color.bn_text));
+            p.setStrokeCap(android.graphics.Paint.Cap.ROUND);
+            setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        }
+
+        @Override protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            android.net.ConnectivityManager cm = getContext().getSystemService(android.net.ConnectivityManager.class);
+            if (cm == null) return;
+            try {
+                android.net.NetworkCapabilities nc = cm.getNetworkCapabilities(cm.getActiveNetwork());
+                online = nc != null && nc.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET);
+                cb = new android.net.ConnectivityManager.NetworkCallback() {
+                    @Override public void onCapabilitiesChanged(android.net.Network n, android.net.NetworkCapabilities c) { set(c.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)); }
+                    @Override public void onLost(android.net.Network n) { set(false); }
+                };
+                cm.registerDefaultNetworkCallback(cb, new android.os.Handler(android.os.Looper.getMainLooper()));
+            } catch (RuntimeException e) { cb = null; }   // no permission or a full callback list: the mark stays as it is
+        }
+
+        @Override protected void onDetachedFromWindow() {
+            android.net.ConnectivityManager cm = getContext().getSystemService(android.net.ConnectivityManager.class);
+            if (cm != null && cb != null) try { cm.unregisterNetworkCallback(cb); } catch (RuntimeException ignored) { /* already gone */ }
+            cb = null;
+            super.onDetachedFromWindow();
+        }
+
+        private void set(boolean on) { if (on != online) { online = on; invalidate(); } }
+
+        @Override protected void onDraw(Canvas c) {
+            float w = getWidth(), h = getHeight(), cx = w / 2f, by = h * 0.92f, st = Math.max(1.5f, h * 0.15f);
+            p.setAlpha(online ? 255 : 80);
+            p.setStyle(android.graphics.Paint.Style.FILL);
+            c.drawCircle(cx, by - st * 0.4f, st * 0.75f, p);
+            p.setStyle(android.graphics.Paint.Style.STROKE);
+            p.setStrokeWidth(st);
+            for (int k = 1; k <= 2; k++) {
+                float rad = h * (0.38f + 0.36f * (k - 1));
+                r.set(cx - rad, by - rad, cx + rad, by + rad);
+                c.drawArc(r, 225, 90, false, p);
+            }
+        }
+    }
+
     private static final class BatteryBadge extends LinearLayout {
         private final TextView pct;
         private final Gauge gauge;
@@ -492,14 +708,16 @@ public final class ConsoleMode {
             super(c);
             setOrientation(HORIZONTAL);
             setGravity(Gravity.CENTER_VERTICAL);
-            pct = PUi.text(c, "100%", 13, R.color.bn_text, 700);
+            pct = PUi.text(c, "100%", 13, R.color.bn_text, 500);
+            ConsoleHome.Grid.text(pct, c, 17f);
             pct.setSingleLine(true);
             pct.setFontFeatureSettings("tnum");
             pct.setIncludeFontPadding(false);
             addView(pct);
             gauge = new Gauge(c);
-            LayoutParams gp = new LayoutParams(PUi.dp(c, 26), PUi.dp(c, 13));
-            gp.setMarginStart(PUi.dp(c, 5));
+            float u = ConsoleHome.Grid.u(c);   // the console's battery: about 34 units across with its tip, 15 high
+            LayoutParams gp = new LayoutParams(Math.round(30 * u), Math.round(15 * u));
+            gp.setMarginStart(Math.round(6 * u));
             addView(gauge, gp);
             update(c.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED)));
         }

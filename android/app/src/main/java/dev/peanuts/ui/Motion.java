@@ -49,7 +49,8 @@ final class Motion {
             OVERSHOOT = new OvershootInterpolator(1.6f), LINEAR = new LinearInterpolator();
 
     /** A focused tile's scale: 3.5 % of a cover is under the 4 dp its cell keeps free on each side for the focus ring, so nothing is clipped */
-    private static final float FOCUSED = 1.035f, PRESSED = 0.97f, POP_LOW = 0.95f, POP_HIGH = 1.04f;
+    static final float FOCUSED_SCALE = 1.035f;   // the focused tile's size (ConsoleHome's round buttons come back to it after a press)
+    private static final float FOCUSED = FOCUSED_SCALE, PRESSED = 0.97f, POP_LOW = 0.95f, POP_HIGH = 1.04f;
     /** On the spring: a press dips deeper (it bounces back past its size), and what enters grows from a little smaller */
     private static final float PRESSED_SPRING = 0.94f, ENTER_FROM = 0.97f;
     private static final long RAPID_MS = 120;   // two focus changes closer than this are a held direction, whatever moved the focus
@@ -68,7 +69,9 @@ final class Motion {
     /** The settings read again (the system's animator scale, the app's row, battery saver, heat, a screen reader): at every Home refresh and resume */
     static void refresh(Context c) {
         enabled = ValueAnimator.areAnimatorsEnabled();
-        reduced = PeanutsPrefs.motionReduced(c) || Haptics.strained(c);
+        boolean strained = Haptics.strained(c);
+        if (strained && ConsoleMode.on(c)) strained = !Haptics.onlyPowerSave(c);   // Console mode moves on battery saver: its motion is the look (heat and a screen reader still still it)
+        reduced = PeanutsPrefs.motionReduced(c) || strained;
         spring = ThemeParts.springs(c);
     }
 
@@ -91,6 +94,12 @@ final class Motion {
     /** Whether the decorative motion runs (scales, stagger, pop, shake): animators are enabled and motion is not reduced */
     static boolean on() { return enabled && !reduced; }
 
+    /** Whether Console mode's way in and out moves (read now, before the switch: battery saver does not still Console mode, see refresh) */
+    static boolean consoleMoves(Context c) {
+        if (!ValueAnimator.areAnimatorsEnabled() || PeanutsPrefs.motionReduced(c)) return false;
+        return !Haptics.strained(c) || Haptics.onlyPowerSave(c);
+    }
+
     /** Whether anything animates at all: the fades stay under reduced motion, only the system's animator scale 0 takes them */
     static boolean fades() { return enabled; }
 
@@ -98,6 +107,9 @@ final class Motion {
 
     /** A direction is held (key repeat), or no longer: the focus scale snaps while it is, see {@link #focus} */
     static void held(boolean on) { held = on; }
+
+    /** Whether a direction is held down (its key repeating) */
+    static boolean isHeld() { return held; }
 
     private static final Runnable LAND = () -> {
         View t = landing;

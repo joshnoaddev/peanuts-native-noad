@@ -1057,7 +1057,7 @@ public final class BottomPanel extends Presentation {
             line.setStrokeJoin(Paint.Join.ROUND);
         }
 
-        private boolean isShape() { return key.equals("cross") || key.equals("circle") || key.equals("square") || key.equals("triangle"); }
+        private boolean isShape() { return key.equals("cross") || key.equals("circle") || key.equals("square") || key.equals("triangle") || key.equals("menu"); }
 
         @Override public void draw(Canvas canvas) {
             Rect r = getBounds();
@@ -1073,6 +1073,9 @@ public final class BottomPanel extends Presentation {
                     return;
                 case "square":
                     canvas.drawRect(cx - s * 0.9f, cy - s * 0.9f, cx + s * 0.9f, cy + s * 0.9f, line);
+                    return;
+                case "menu":   // Xbox's Menu, PlayStation's Options: three short lines
+                    for (int i = -1; i <= 1; i++) canvas.drawLine(cx - s * 0.85f, cy + i * s * 0.6f, cx + s * 0.85f, cy + i * s * 0.6f, line);
                     return;
                 case "triangle":
                     path.rewind();

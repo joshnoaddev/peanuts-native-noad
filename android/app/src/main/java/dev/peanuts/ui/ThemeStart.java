@@ -15,8 +15,10 @@ import android.net.Uri;
 public class ThemeStart extends ContentProvider {
     @Override public boolean onCreate() {
         Context c = getContext();
+        if (c instanceof Application && getClass() == ThemeStart.class) ConsoleMode.atStart(c);   // the app opening: classic or Console as Settings says, before the theme goes on
         if (c instanceof Application) Themes.start((Application) c);
         if (c instanceof Application && getClass() == ThemeStart.class) UiScale.start((Application) c);   // the launcher's process only: a game keeps the system's density
+        if (c instanceof Application && getClass() == ThemeStart.class) CrashNote.start((Application) c);   // the launcher's crashes kept and shown once (CrashNote)
         return true;
     }
 

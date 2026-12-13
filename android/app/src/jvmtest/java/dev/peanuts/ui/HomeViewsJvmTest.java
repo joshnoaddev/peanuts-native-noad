@@ -86,7 +86,8 @@ public final class HomeViewsJvmTest {
         check("Console handheld cover", HomeViews.bigCover(CONSOLE, 691, 411, false, HomeViews.below(CONSOLE, true)), 160);
         check("Console upright cover", HomeViews.bigCover(CONSOLE, 288, 640, true, 0), 160);
         check("Console short multi-window cover", HomeViews.bigCover(CONSOLE, 330, 260, false, 144), 160);
-        check("Console tablet or TV cover", HomeViews.bigCover(CONSOLE, 1600, 900, false, 144), 160);
+        check("Console tablet cover, 201 of the console's 1000 units", HomeViews.bigCover(CONSOLE, 912, 600, false, 144), 193);
+        check("Console TV cover, 201 of its 563 units down", HomeViews.bigCover(CONSOLE, 1600, 900, false, 144), 321);
         check("Console uniform small cover", HomeViews.smallCover(CONSOLE, 180), 180);
         check("Console scroll fits", HomeViews.consoleScroll(1, 3, 150, 14, 600), 0.0f);
         check("Console scroll first", HomeViews.consoleScroll(0, 8, 150, 14, 600), 0.0f);

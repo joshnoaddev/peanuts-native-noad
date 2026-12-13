@@ -26,6 +26,7 @@ final class PadGlyphs {
     /** What a key is drawn as in a style: "cross", "circle", "square", "triangle", or the key's own letters */
     static String shape(int style, String key) {
         if (key == null) return null;
+        if (style != LETTERS && "+".equals(key)) return "menu";   // + is Xbox's Menu and PlayStation's Options: both three lines
         if (style == XBOX) {
             if ("L".equals(key)) return "LB";
             if ("R".equals(key)) return "RB";
@@ -45,6 +46,7 @@ final class PadGlyphs {
     /** A spoken name for the key, for TalkBack beside a glyph */
     static String spoken(int style, String key) {
         String s = shape(style, key);
+        if ("menu".equals(s)) return style == XBOX ? "Menu" : "Options";
         return s == null ? "" : s.equals(key) ? key : s;
     }
 }
