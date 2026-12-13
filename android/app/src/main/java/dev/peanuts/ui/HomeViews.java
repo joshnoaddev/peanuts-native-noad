@@ -109,12 +109,12 @@ final class HomeViews {
 
     /** Console: horizontal scroll offset for a uniform-tile row of count tiles inside width. Keeps all tiles left-aligned when they fit, else smoothly tracks pos clamped to [0, total - width] */
     /**
-     * Console's game art as the console's Home draws it: a fifth of the screen's width (four games and the edge of a fifth from the row's lead to the
-     * right edge), no more than 36 hundredths of its height; never under CONSOLE_COVER_DP (a short window scrolls instead) nor over 300 dp
+     * Console's game art as the console's Home draws it: 201 of its 1000 units across and 563 down (ConsoleHome.Grid), in the 16:9 frame that fits the
+     * window (the content is the window less its two gutters of a fortieth each); never under CONSOLE_COVER_DP (a short window scrolls instead)
      */
     static int consoleCover(int contentDp, int screenHeightDp) {
-        int byWidth = Math.round(contentDp * 0.21f), byHeight = Math.round(screenHeightDp * 0.36f);
-        return Math.max(CONSOLE_COVER_DP, Math.min(300, Math.min(byWidth, byHeight)));
+        int byWidth = Math.round(contentDp / 0.95f * 0.201f), byHeight = Math.round(screenHeightDp * (201f / 563f));
+        return Math.max(CONSOLE_COVER_DP, Math.min(byWidth, byHeight));
     }
 
     static float consoleScroll(float pos, int count, float tile, float gap, float width) {

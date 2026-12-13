@@ -2711,7 +2711,7 @@ public final class Library {
         made[0] = sh;
         shelf = sh;
         sh.setId(View.generateViewId());
-        sh.set(views, at, PUi.dp(a, big), PUi.dp(a, small), PUi.dp(a, console ? 10 : carousel ? 16 : 14));   // Console: the console's tight seam between games
+        sh.set(views, at, PUi.dp(a, big), PUi.dp(a, small), console ? ConsoleHome.Grid.px(a, ConsoleHome.Grid.TILE_GAP) : PUi.dp(a, carousel ? 16 : 14));   // Console: the console's tight seam between games (10 units)
         chosenId = ids.get(at);
         sh.setFocusedByDefault(true);   // a controller's first focus on Home: the strip (homeHeader)
         if (firstCover == null) firstCover = sh;
@@ -2725,6 +2725,13 @@ public final class Library {
             }
             if (console && ev.getAction() == KeyEvent.ACTION_DOWN && ev.getRepeatCount() == 0
                     && (code == KeyEvent.KEYCODE_BUTTON_A || code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER)) flashKey("A");   // HomeShelf presses the game and opens it
+            if (console && code == KeyEvent.KEYCODE_BUTTON_MODE) {   // the controller's Home button on Home: the cursor back to the first game, as the console's
+                if (ev.getAction() == KeyEvent.ACTION_DOWN && ev.getRepeatCount() == 0 && !ks.isEmpty()) {
+                    Haptics.play(v, sh.chosen() == 0 ? Haptics.Word.EDGE : Haptics.Word.TICK);
+                    sh.choose(0, Motion.on(), true);
+                }
+                return true;
+            }
             if (code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT) return false;   // HomeShelf.onKeyDown plays TICK / EDGE accurately for the strip
             return shoulders.onKey(v, code, ev);
         });
@@ -2733,7 +2740,7 @@ public final class Library {
         stageBox(true);
         stage = new LinearLayout(a);   // the strip and its facts in the middle of the room the tabs and the key bar leave
         stage.setOrientation(LinearLayout.VERTICAL);
-        stage.setGravity(Gravity.CENTER_VERTICAL);
+        stage.setGravity(console && ConsoleMode.on(a) && widthDp() > heightDp() ? Gravity.TOP : Gravity.CENTER_VERTICAL);   // Console on a wide screen: consoleAlign stands each part where the console's does
         stage.setClipChildren(false);
         LinearLayout.LayoutParams stl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
         if (box.getChildCount() > 0) stl.topMargin = PUi.dp(a, 8);
@@ -2757,11 +2764,28 @@ public final class Library {
                     () -> dev.peanuts.controllers.ControllersActivity.open(a),
                     () -> ThemePage.open(a),
                     () -> BottomScreen.toSettings());
-            consoleActions.wireUp(sh.getId(), shoulders);
+            consoleActions.wireUp(sh.getId(), shoulders, this::flashKey);
             sh.setNextFocusDownId(consoleActions.firstButton().getId());
-            PUi.add(stage, consoleActions, consoleGap);
+            ConsoleHome.ActionRow row = consoleActions;
+            consoleActions.onHome = () -> {
+                if (shelf != sh || ks.isEmpty()) return;
+                Haptics.play(sh, Haptics.Word.TICK);
+                sh.requestFocus();
+                sh.choose(0, Motion.on(), true);
+            };
+            consoleActions.onFocus = () -> {   // down from the games comes back to the round button the cursor was on last, as the console's
+                if (shelf == sh && consoleActions == row) sh.setNextFocusDownId(row.lastButton().getId());
+            };
+            View avatar = a.getWindow().getDecorView().findViewWithTag(ConsoleMode.AVATAR_TAG);
+            if (avatar != null) {   // up from the games: the user's picture, and down from it back to them, as the console's
+                sh.setNextFocusUpId(avatar.getId());
+                avatar.setNextFocusDownId(sh.getId());
+            }
+            PUi.add(stage, consoleActions, cmWide() ? 0 : consoleGap);
             ConsoleEntrance.mark(consoleActions, ConsoleEntrance.Part.ACTIONS);
             factsKeys = null;
+            watchConsoleFocus();
+            if (cmWide()) alignWatch();
         } else if (beside) {
             FrameLayout f = new FrameLayout(a);
             f.setClipChildren(false);
@@ -2785,6 +2809,11 @@ public final class Library {
             keyBar.setBackground(keyBarLine());
             LinearLayout.LayoutParams klp = PUi.fill();
             klp.topMargin = PUi.dp(a, 8);
+            if (console && cmWide()) {   // the console's footer: its line 58 units over the bottom, the controllers 19 units in from it, the hints 29
+                klp.height = ConsoleHome.Grid.px(a, ConsoleHome.Grid.FOOTER);
+                klp.topMargin = 0;
+                keyBar.setPadding(ConsoleHome.Grid.px(a, ConsoleHome.Grid.FOOTER_LEFT), 0, ConsoleHome.Grid.px(a, ConsoleHome.Grid.FOOTER_RIGHT), 0);
+            }
             box.addView(keyBar, klp);
             if (console) ConsoleEntrance.mark(keyBar, ConsoleEntrance.Part.KEYS);
         }
@@ -2870,7 +2899,8 @@ public final class Library {
                 int screenW = a.getResources().getConfiguration().screenWidthDp;
                 int gutter = PUi.dp(a, screenW < 360 ? 16 : fullConsole ? Math.max(16, Math.round(screenW * 0.025f)) : 20);   // Console: the top bar and the footer near the edges, as the console's
                 int side = fullConsole ? gutter : Math.max(gutter, (w - i.left - i.right - PUi.dp(a, 900)) / 2);
-                v.setPadding(side + i.left, i.top + PUi.dp(a, 8), side + i.right, i.bottom + PUi.dp(a, 24));
+                boolean edges = fullConsole && widthDp() > heightDp();   // the console's: its top bar from the window's top, its footer down to the bottom
+                v.setPadding(side + i.left, i.top + (edges ? 0 : PUi.dp(a, 8)), side + i.right, i.bottom + (edges ? 0 : PUi.dp(a, 24)));
                 if (finalScrim != null && finalScrim.getLayoutParams() != null) {
                     finalScrim.getLayoutParams().height = i.top;
                     finalScrim.requestLayout();
@@ -2910,8 +2940,10 @@ public final class Library {
         ImageView g = new ImageView(a);
         boolean cm = view == HomeViews.CONSOLE;   // Console Home: the glyphs of every Console page's footer (a disc in the text colour), else the app's accent
         Pads.follow(g, () -> g.setImageDrawable(cm ? new BottomPanel.KeyGlyph(a, key, PUi.col(a, R.color.bn_text), PUi.col(a, R.color.bn_bg), 22) : BottomScreen.keyGlyph(a, key, 22)));   // the glyph of the pad in use, again when one connects (Xbox, DualSense)
-        h.addView(g, new LinearLayout.LayoutParams(PUi.dp(a, 22), PUi.dp(a, 22)));
-        TextView t = PUi.text(a, word, 15, R.color.bn_text, 600);
+        int gs = cm && cmWide() ? ConsoleHome.Grid.px(a, ConsoleHome.Grid.FOOTER_GLYPH) : PUi.dp(a, 22);   // the console's: a 19-unit disc, 17-unit words
+        h.addView(g, new LinearLayout.LayoutParams(gs, gs));
+        TextView t = PUi.text(a, word, 15, R.color.bn_text, cm ? 500 : 600);
+        if (cm && cmWide()) ConsoleHome.Grid.text(t, a, ConsoleHome.Grid.FOOTER_TEXT);
         t.setMaxLines(compact ? 2 : 1);
         t.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams tl = compact ? PUi.weight() : PUi.wrap();
@@ -2932,7 +2964,122 @@ public final class Library {
         keyBar.addView(h, compact ? PUi.weight() : PUi.wrap());
     }
 
-    private static final String KEY_TAG = "keyhint:";
+    private static final String KEY_TAG = "keyhint:", OK_TAG = ":ok";
+
+    /** Console Home in Console mode on a wide screen: its parts stand where the console's do (ConsoleHome.Grid, consoleAlign) */
+    private boolean cmWide() { return view == HomeViews.CONSOLE && ConsoleMode.on(a) && widthDp() > heightDp(); }
+
+    private android.view.ViewTreeObserver.OnGlobalFocusChangeListener focusWatch;
+    private boolean onGames = true;   // Console: the cursor is on the games (or nowhere: a finger's), not on a round button or a picture
+
+    /** Console: the cursor's place decides the footer's words and the title, as the console's (a game: its name over it, + Options and A Start; else A OK) */
+    private void watchConsoleFocus() {
+        android.view.ViewTreeObserver vto = a.getWindow().getDecorView().getViewTreeObserver();
+        if (focusWatch != null) vto.removeOnGlobalFocusChangeListener(focusWatch);
+        focusWatch = (old, now) -> {
+            if (view != HomeViews.CONSOLE || shelf == null) return;
+            boolean games = now == null || now == shelf || !(consoleActions != null && consoleActions.has(now) || inTopBar(now));
+            if (games != onGames) { onGames = games; consoleFocusShown(); }
+        };
+        vto.addOnGlobalFocusChangeListener(focusWatch);
+        View f = a.getCurrentFocus();
+        onGames = f == null || f == shelf || !(consoleActions != null && consoleActions.has(f) || inTopBar(f));
+    }
+
+    private static boolean inTopBar(View v) {
+        for (android.view.ViewParent p = v.getParent(); p instanceof View; p = p.getParent()) if (ConsoleMode.TOP_TAG.equals(((View) p).getTag())) return true;
+        return false;
+    }
+
+    /** The footer's hints and the title for where the cursor is (onGames) */
+    private void consoleFocusShown() {
+        if (keyBar != null) for (int i = 0; i < keyBar.getChildCount(); i++) {
+            View c = keyBar.getChildAt(i);
+            Object t = c.getTag();
+            if (!(t instanceof String) || !((String) t).startsWith(KEY_TAG)) continue;
+            boolean ok = ((String) t).endsWith(OK_TAG);
+            c.setVisibility(ok != onGames ? View.VISIBLE : View.GONE);
+        }
+        if (facts != null && facts.getChildCount() > 0) {   // the title shows over the chosen game only while the cursor is on the games
+            View line = facts.getChildAt(0);
+            float to = onGames ? 1f : 0f;
+            if (line.getAlpha() == to) return;
+            line.animate().cancel();
+            if (Motion.on()) line.animate().alpha(to).setDuration(onGames ? 110 : 90).setInterpolator(Motion.OUT).start();
+            else line.setAlpha(to);
+        }
+    }
+
+    private android.view.ViewTreeObserver.OnGlobalLayoutListener alignL;
+    private int alignPasses;
+
+    /** Console on a wide screen: once laid out (and again after each change), consoleAlign moves the parts to the console's places */
+    private void alignWatch() {
+        android.view.ViewTreeObserver vto = a.getWindow().getDecorView().getViewTreeObserver();
+        if (alignL != null) vto.removeOnGlobalLayoutListener(alignL);
+        alignPasses = 0;
+        alignL = this::consoleAlign;
+        vto.addOnGlobalLayoutListener(alignL);
+    }
+
+    /** Where a view's top stands in its window, its own and its parents' slides and lifts left out (the entrance moves them while it plays) */
+    private static int restingTop(View v) {
+        int[] at = new int[2];
+        v.getLocationInWindow(at);
+        float y = at[1];
+        for (View x = v; x != null; x = x.getParent() instanceof View ? (View) x.getParent() : null) y -= x.getTranslationY();
+        return Math.round(y);
+    }
+
+    private static int restingLeft(View v) {
+        int[] at = new int[2];
+        v.getLocationInWindow(at);
+        float x0 = at[0];
+        for (View x = v; x != null; x = x.getParent() instanceof View ? (View) x.getParent() : null) x0 -= x.getTranslationX();
+        return Math.round(x0);
+    }
+
+    /**
+     * Console Home's parts where the console's stand (ConsoleHome.Grid, measured from its own Home): the first picture's middle 50 units down and 47 in; the
+     * title's middle at 122, the games' top at 151, the round buttons' middles at 424.5. The top bar keeps to the window's top and the footer to its
+     * bottom; on a screen less wide than 16:9 the rest is centred in the room between. Each part's margin takes what it is off by, a few passes at most
+     */
+    private void consoleAlign() {
+        if (!cmWide() || stage == null || shelf == null || consoleActions == null || alignPasses > 6) return;
+        View root = a.getWindow().getDecorView();
+        int w = root.getWidth(), h = root.getHeight();
+        if (w == 0 || h == 0 || shelf.getHeight() == 0 || consoleActions.getHeight() == 0) return;
+        float u = ConsoleHome.Grid.u(w, h), oy = (h - ConsoleHome.Grid.H * u) / 2f;
+        boolean moved = false;
+        View av = root.findViewWithTag(ConsoleMode.AVATAR_TAG);
+        View bar = root.findViewWithTag(ConsoleMode.TOP_TAG);
+        if (av != null && bar != null && av.getHeight() > 0) {
+            int dy = Math.round(ConsoleHome.Grid.AVATAR_MID * u) - (restingTop(av) + av.getHeight() / 2);
+            int dx = Math.round(ConsoleHome.Grid.AVATAR_LEFT * u) - restingLeft(av);
+            int pt = Math.max(0, bar.getPaddingTop() + dy), pl = Math.max(0, bar.getPaddingLeft() + dx);
+            if (Math.abs(pt - bar.getPaddingTop()) > 1 || Math.abs(pl - bar.getPaddingLeft()) > 1) {
+                bar.setPadding(pl, pt, bar.getPaddingRight(), bar.getPaddingBottom());
+                moved = true;
+            }
+        }
+        if (!moved && facts.getChildCount() > 0 && facts.getLayoutParams() instanceof LinearLayout.LayoutParams
+                && shelf.getLayoutParams() instanceof LinearLayout.LayoutParams && consoleActions.getLayoutParams() instanceof LinearLayout.LayoutParams) {
+            View line = facts.getChildAt(0);
+            int dT = Math.round(oy + ConsoleHome.Grid.TITLE_MID * u) - (restingTop(line) + line.getHeight() / 2);
+            int dS = Math.round(oy + ConsoleHome.Grid.TILE_TOP * u) - restingTop(shelf);
+            int dB = Math.round(oy + ConsoleHome.Grid.BUTTON_MID * u) - (restingTop(consoleActions) + consoleActions.buttonMid());
+            if (Math.abs(dT) > 1 || Math.abs(dS) > 1 || Math.abs(dB) > 1) {
+                LinearLayout.LayoutParams fl = (LinearLayout.LayoutParams) facts.getLayoutParams(), sl = (LinearLayout.LayoutParams) shelf.getLayoutParams(),
+                        al = (LinearLayout.LayoutParams) consoleActions.getLayoutParams();
+                fl.topMargin += dT;
+                sl.topMargin += dS - dT;
+                al.topMargin += dB - dS;
+                facts.setLayoutParams(fl); shelf.setLayoutParams(sl); consoleActions.setLayoutParams(al);
+                moved = true;
+            }
+        }
+        if (moved) alignPasses++;
+    }
 
     /**
      * Console: the footer's hint for a key a controller just pressed answers it: a quick dip and a light behind it that fades, so the press is seen where
@@ -2940,8 +3087,14 @@ public final class Library {
      */
     private void flashKey(String key) {
         if (keyBar == null || !Motion.on()) return;
-        View h = keyBar.findViewWithTag(KEY_TAG + key);
+        View h = null;   // the hint of that key that shows (A is Start on a game, OK on a round button)
+        for (int i = 0; i < keyBar.getChildCount() && h == null; i++) {
+            View c = keyBar.getChildAt(i);
+            Object t = c.getTag();
+            if (c.getVisibility() == View.VISIBLE && (KEY_TAG.concat(key).equals(t) || (KEY_TAG + key + OK_TAG).equals(t))) h = c;
+        }
         if (h == null) return;
+        View hint = h;
         android.graphics.drawable.GradientDrawable glow = new android.graphics.drawable.GradientDrawable();
         glow.setCornerRadius(PUi.dp(a, 18));
         glow.setColor(PUi.col(a, R.color.bn_accent));
@@ -2955,11 +3108,11 @@ public final class Library {
             glow.setAlpha(Math.round(64 * (t < 0.15f ? t / 0.15f : (1f - t) / 0.85f)));   // up at once, then away
         });
         f.addListener(new android.animation.AnimatorListenerAdapter() {
-            @Override public void onAnimationEnd(android.animation.Animator an) { if (h.getBackground() == glow) h.setBackground(null); }
+            @Override public void onAnimationEnd(android.animation.Animator an) { if (hint.getBackground() == glow) hint.setBackground(null); }
         });
         f.start();
-        h.animate().scaleX(0.93f).scaleY(0.93f).setStartDelay(0).setDuration(60).setInterpolator(Motion.OUT)
-                .withEndAction(() -> h.animate().scaleX(1f).scaleY(1f).setDuration(Motion.SNAP).setInterpolator(Motion.OUT).start()).start();
+        hint.animate().scaleX(0.93f).scaleY(0.93f).setStartDelay(0).setDuration(60).setInterpolator(Motion.OUT)
+                .withEndAction(() -> hint.animate().scaleX(1f).scaleY(1f).setDuration(Motion.SNAP).setInterpolator(Motion.OUT).start()).start();
     }
 
     private boolean compactConsoleFooter() {
@@ -2998,12 +3151,14 @@ public final class Library {
                 boolean act = q != null && !"Game page".equals(q);   // + is Stop or Remove from queue while the game builds or waits, else its Options (its page)
                 keyHint("+", act ? q : second != null ? "Options" : null, second, false);   // as a console's home: + Options, A to start
                 keyHint("A", p == null ? null : p.replace("\u2026", ""), primary, k.plays);   // "Build", not "Build…": the console's words have no dots
+                keyHint("A", "OK", () -> { View f = a.getCurrentFocus(); if (f != null && f != shelf) f.performClick(); }, false);   // the round buttons' and the pictures' A
+                keyBar.getChildAt(keyBar.getChildCount() - 1).setTag(KEY_TAG + "A" + OK_TAG);
             } else {
                 keyHint("A", p, primary, k.plays);
                 keyHint("Y", q, second, false);
             }
         }
-        if (console) { consoleTitle(k); return; }
+        if (console) { consoleTitle(k); consoleFocusShown(); return; }
         TextView n = PUi.text(a, k.name, console ? (upright ? 20 : 21) : upright ? 24 : dual ? 18 : 21,
                 R.color.bn_text, console ? 700 : 800);
         n.setMaxLines(console || !upright ? 1 : 2);   // a wide screen's stage keeps its height whatever the name
@@ -3134,7 +3289,8 @@ public final class Library {
             ml.rightMargin = PUi.dp(a, 8);
             line.addView(mark, ml);
         }
-        TextView n = PUi.text(a, k.name, 18, R.color.bn_accent, 600);
+        TextView n = PUi.text(a, k.name, 18, R.color.bn_accent, 500);
+        if (cmWide()) ConsoleHome.Grid.text(n, a, ConsoleHome.Grid.TEXT);   // the console's: as large as its clock and its captions
         n.setSingleLine(true);
         n.setEllipsize(TextUtils.TruncateAt.END);
         n.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);   // the strip says it

@@ -333,7 +333,8 @@ final class HomeShelf extends ViewGroup implements FocusGlide.Part {
         c.restoreToCount(save);
     }
 
-    private android.graphics.Paint slotFill, slotEdge;
+    private android.graphics.Paint slotFill, slotEdge, seamPaint;
+    private final android.graphics.RectF seamRect = new android.graphics.RectF();
     private final android.graphics.RectF slot = new android.graphics.RectF();
 
     /**
@@ -386,15 +387,24 @@ final class HomeShelf extends ViewGroup implements FocusGlide.Part {
         if (covers.isEmpty()) return;
         if (mode == HomeViews.CONSOLE) {
             if (isFocused() || isInTouchMode() && noOtherFocus()) {   // the cursor: on the row, or a touch screen's with nothing else chosen
-                int out = PUi.dp(getContext(), 4) + Math.round(pop * PUi.dp(getContext(), POP_DP));   // swells as it lands (landPop)
+                float u = ConsoleHome.Grid.u(getContext());   // the console's: a light seam of 2.4 units round the game, then its 4.75-unit ring
+                int seam = Math.max(1, Math.round(ConsoleHome.Grid.RING_GAP * u));
+                int out = seam + Math.max(2, Math.round(ConsoleHome.Grid.RING * u)) + Math.round(pop * PUi.dp(getContext(), POP_DP));   // swells as it lands (landPop)
                 if (pulse == null) {
-                    pulse = new ConsoleHome.PulseBorder(getContext(), PUi.dp(getContext(), 3));
+                    pulse = new ConsoleHome.PulseBorder(getContext(), PUi.dp(getContext(), 3), ConsoleHome.Grid.RING * u);
                     pulse.setCallback(this);
+                    seamPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+                    seamPaint.setStyle(android.graphics.Paint.Style.STROKE);
+                    seamPaint.setColor(PUi.col(getContext(), dev.nxnative.android.R.color.bn_card));
                 }
                 View v = covers.get(sel);
                 float s = big * v.getScaleX(), x = v.getLeft() + v.getTranslationX() + v.getPivotX() * (1 - v.getScaleX()),
                         y = v.getTop() + v.getTranslationY() + v.getPivotY() * (1 - v.getScaleY());   // where the cover shows, whatever its pivot (a press shrinks it about its middle)
-                pulse.setCorner(PUi.dp(getContext(), 3));
+                float sw = out - pulse.stroke() + 1f;   // the seam fills from the game's edge to the ring (a pixel under each, no hairline of the page between)
+                seamPaint.setStrokeWidth(sw);
+                seamRect.set(x - sw / 2f + 0.5f, y - sw / 2f + 0.5f, x + s + sw / 2f - 0.5f, y + s + sw / 2f - 0.5f);
+                c.drawRoundRect(seamRect, PUi.dp(getContext(), 2), PUi.dp(getContext(), 2), seamPaint);
+                pulse.setCorner(PUi.dp(getContext(), 3) + seam);
                 pulse.setPulsing(true);   // it breathes where it shows, with a controller or a finger
                 fr.set(Math.round(x) - out, Math.round(y) - out, Math.round(x + s) + out, Math.round(y + s) + out);
                 pulse.setBounds(fr);

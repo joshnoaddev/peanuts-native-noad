@@ -34,9 +34,39 @@ final class ConsoleHome {
     private ConsoleHome() {}
 
     /** Rounded-square focus border around the chosen cover in Console view; pulses smoothly when focused and Motion is on. */
+    /**
+     * The console's Home as measured from its own screen, 1000 units across and 563 down (Nintendo's HOME Menu overview picture): Console Home sizes and
+     * places its parts in these units, so it stands as the console's whatever the screen. A unit is the 16:9 frame that fits the window; on a screen less
+     * wide than 16:9 the top bar keeps to the top, the footer to the bottom, and what is between them is centred in the room left
+     */
+    static final class Grid {
+        static final float W = 1000f, H = 563f;
+        // where the console's parts stand (units)
+        static final float AVATAR = 46f, AVATAR_PITCH = 57f, AVATAR_LEFT = 47f, AVATAR_MID = 50f, TOP_BAR = 100f, TEXT = 21f, RIGHT = 40f;
+        static final float TITLE_MID = 122f, TILE_TOP = 151f, TILE = 201f, TILE_GAP = 10f, RING_GAP = 2.4f, RING = 4.75f;
+        static final float BUTTON = 57f, BUTTON_PITCH = 70.4f, BUTTON_MID = 424.5f, BUTTON_FOCUS = 1.1f, BUTTON_RING_GAP = 1f, BUTTON_RING = 4f, CAPTION_BELOW = 51.5f;
+        static final float FOOTER = 58f, FOOTER_TEXT = 17f, FOOTER_GLYPH = 19f, FOOTER_LEFT = 19f, FOOTER_RIGHT = 29f;
+
+        private Grid() {}
+
+        /** Pixels in a unit for this window (its size in the configuration: the window's own once laid out, Grid.of) */
+        static float u(Context c) {
+            android.content.res.Configuration cf = c.getResources().getConfiguration();
+            float d = c.getResources().getDisplayMetrics().density;
+            return Math.min(cf.screenWidthDp * d / W, cf.screenHeightDp * d / H);
+        }
+
+        static float u(int wPx, int hPx) { return Math.min(wPx / W, hPx / H); }
+
+        static int px(Context c, float units) { return Math.max(1, Math.round(units * u(c))); }
+
+        static void text(TextView t, Context c, float units) { t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, units * u(c)); }
+    }
+
     static final class PulseBorder extends Drawable {
         private final int accent, highlight;
         private final float strokePx;
+        float stroke() { return strokePx; }
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF rect = new RectF();
         private float cornerPx;
@@ -51,6 +81,16 @@ final class ConsoleHome {
             this.cornerPx = cornerPx;
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(strokePx);
+        }
+
+        /** The console's ring: as thick as its own, in units (Grid) */
+        PulseBorder(Context c, float cornerPx, float strokePx) {
+            this.accent = PUi.col(c, R.color.bn_accent);
+            this.highlight = blend(accent, Color.WHITE, 0.42f);
+            this.strokePx = Math.max(2f, strokePx);
+            this.cornerPx = cornerPx;
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(this.strokePx);
         }
 
         void setCorner(float radiusPx) {
@@ -192,7 +232,7 @@ final class ConsoleHome {
                         case android.view.MotionEvent.ACTION_UP:
                         case android.view.MotionEvent.ACTION_CANCEL: {
                             boolean over = e.getX() >= 0 && e.getY() >= 0 && e.getX() <= v.getWidth() && e.getY() <= v.getHeight();
-                            float to = v.isFocused() || e.getActionMasked() == android.view.MotionEvent.ACTION_UP && over ? Motion.FOCUSED_SCALE : 1f;   // a tap on it chooses it (its focus comes just after this); slid off, it stays as it was
+                            float to = v.isFocused() || e.getActionMasked() == android.view.MotionEvent.ACTION_UP && over ? Grid.BUTTON_FOCUS : 1f;   // a tap on it chooses it (its focus comes just after this); slid off, it stays as it was
                             v.animate().cancel();
                             v.animate().scaleX(to).scaleY(to).setDuration(Motion.SNAP).setInterpolator(Motion.OUT).start();
                             break;
@@ -206,22 +246,43 @@ final class ConsoleHome {
                 });
 
                 btn.setOnFocusChangeListener((v, hasFocus) -> {
-                    if (hasFocus) { v.setAlpha(1f); v.setTranslationY(0f); }   // the entrance's grow cut short by the focus (Motion.focus cancels it): seen and in place at once
-                    Motion.focus(v, hasFocus, false);
+                    if (hasFocus) { v.setAlpha(1f); v.setTranslationY(0f); last = idx; }   // the entrance's grow cut short by the focus: seen and in place at once
+                    grow(v, hasFocus);
                     ringMoved();
                     updateCaption();
+                    if (onFocus != null) onFocus.run();
                 });
 
                 addView(btn, new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
                 circles[idx] = btn;
             }
-            caption = PUi.text(c, "", 14, R.color.bn_accent, 600);
+            caption = PUi.text(c, "", 14, R.color.bn_accent, 500);
+            Grid.text(caption, c, Grid.TEXT);   // the console's caption: as large as its clock
             caption.setSingleLine(true);
             caption.setEllipsize(TextUtils.TruncateAt.END);
             caption.setGravity(Gravity.CENTER);
             caption.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
             addView(caption, new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
         }
+
+        private int last;   // the circle the cursor was on last: down from the games comes back to it, as the console's
+        Runnable onFocus;   // the focus came to, moved in or left the row (Library: the footer's words, the title)
+        Runnable onHome;    // the controller's Home button on a round button: the cursor back to the first game, as the console's
+
+        View lastButton() { return circles[Math.max(0, Math.min(circles.length - 1, last))]; }
+
+        boolean has(View v) { for (FrameLayout b : circles) if (b == v) return true; return false; }
+
+        /** The chosen circle grows a tenth, as the console's (its ring hugs it); quick, and set at once while a direction is held */
+        private static void grow(View v, boolean on) {
+            float to = on ? Grid.BUTTON_FOCUS : 1f;
+            v.animate().cancel();
+            if (!Motion.on() || Motion.isHeld()) { v.setScaleX(to); v.setScaleY(to); return; }
+            v.animate().scaleX(to).scaleY(to).setDuration(on ? Motion.FOCUS : Motion.SNAP).setInterpolator(Motion.OUT).start();
+        }
+
+        /** Where the circles' middle stands from the row's top (Library sets them where the console's stand) */
+        int buttonMid() { return ringPad + size / 2; }
 
         // ---- The cursor: a ring a little outside the focused circle, as the console's (breathing, a quick swell as it lands) ----
 
@@ -235,7 +296,7 @@ final class ConsoleHome {
             boolean any = false;
             for (FrameLayout b : circles) if (b.isFocused()) { any = true; break; }
             if (ring == null) {
-                ring = new PulseBorder(getContext(), 0);
+                ring = new PulseBorder(getContext(), 0, Grid.BUTTON_RING * Grid.u(getContext()));
                 ring.setCallback(this);
             }
             ring.setPulsing(any);
@@ -267,7 +328,7 @@ final class ConsoleHome {
             if (f == null) return;
             float sx = f.getScaleX(), w = f.getWidth() * sx, h = f.getHeight() * f.getScaleY();
             float x = f.getLeft() + f.getTranslationX() + f.getPivotX() * (1 - sx), y = f.getTop() + f.getTranslationY() + f.getPivotY() * (1 - f.getScaleY());
-            float out = PUi.dp(getContext(), 4) + ringPop * PUi.dp(getContext(), POP_DP + 1);   // a gap between the circle and its ring, wider as it lands
+            float out = (Grid.BUTTON_RING_GAP + Grid.BUTTON_RING) * Grid.u(getContext()) + ringPop * PUi.dp(getContext(), POP_DP + 1);   // the console's: a hair of a gap, then the ring; wider as it lands
             ring.setBounds(Math.round(x - out), Math.round(y - out), Math.round(x + w + out), Math.round(y + h + out));
             ring.setCorner(w / 2f + out);
             ring.draw(cv);
@@ -299,10 +360,9 @@ final class ConsoleHome {
             int width = MeasureSpec.getSize(w);
             int edge = PUi.dp(c, 4);
             int available = Math.max(1, width - 2 * edge);
-            android.content.res.Configuration cf = c.getResources().getConfiguration();   // as the console's: about a tenth of the height across, spaced at about 7.6 hundredths of the width
-            int sizeDp = Math.max(52, Math.min(72, Math.round(Math.min(cf.screenHeightDp, cf.screenWidthDp) * 0.10f)));
-            size = PUi.dp(c, sizeDp);
-            gap = PUi.dp(c, Math.max(8, Math.min(24, Math.round(cf.screenWidthDp * 0.071f) - sizeDp)));
+            float u = Grid.u(c);   // the console's: 57 units across, 70.4 apart (Grid), and never under 44 dp for a finger
+            size = Math.max(PUi.dp(c, 44), Math.round(Grid.BUTTON * u));
+            gap = Math.max(PUi.dp(c, 8), Math.round(Grid.BUTTON_PITCH * u) - size);
             columns = Math.max(1, Math.min(circles.length, (available + gap) / (size + gap)));
             // If a single row cannot fit, split it evenly so the last button has company.
             if (columns < circles.length && columns > 3) columns = 3;
@@ -316,8 +376,12 @@ final class ConsoleHome {
             caption.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.AT_MOST),
                     MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
             int rows = (circles.length + columns - 1) / columns;
-            ringPad = PUi.dp(c, 4 + POP_DP + 1 + 4);   // the ring's gap and swell, and its stroke
-            setMeasuredDimension(width, ringPad + rows * (size + gap) - gap + PUi.dp(c, 6 + 4) + caption.getMeasuredHeight());
+            float grown = size * (Grid.BUTTON_FOCUS - 1f) / 2f;   // the chosen circle's growth, its ring's gap and stroke and its swell
+            ringPad = Math.round(grown + (Grid.BUTTON_RING_GAP + Grid.BUTTON_RING) * u) + PUi.dp(c, POP_DP + 1 + 2);
+            int ch = caption.getMeasuredHeight();
+            int capTop = rows == 1 ? Math.round(ringPad + size / 2f + Grid.CAPTION_BELOW * u - ch / 2f)   // the console's: the caption's middle 51.5 units under the circle's
+                    : ringPad + rows * (size + gap) - gap + PUi.dp(c, 6 + 4);
+            setMeasuredDimension(width, capTop + ch);
         }
 
         @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
@@ -342,7 +406,7 @@ final class ConsoleHome {
 
         View firstButton() { return circles[0]; }
 
-        void wireUp(int shelfId, OnKeyListener shoulders) {
+        void wireUp(int shelfId, OnKeyListener shoulders, java.util.function.Consumer<String> flash) {
             for (int i = 0; i < circles.length; i++) {
                 FrameLayout btn = circles[i];
                 btn.setNextFocusUpId(shelfId);
@@ -353,6 +417,12 @@ final class ConsoleHome {
                         if (ev.getAction() == android.view.KeyEvent.ACTION_DOWN && ev.getRepeatCount() == 0) { Haptics.play(v, Haptics.Word.EDGE); bump(v, end); }
                         return true;   // the row has ends: the focus stays
                     }
+                    if (code == android.view.KeyEvent.KEYCODE_BUTTON_MODE && onHome != null) {
+                        if (ev.getAction() == android.view.KeyEvent.ACTION_DOWN && ev.getRepeatCount() == 0) onHome.run();
+                        return true;
+                    }
+                    if (flash != null && ev.getAction() == android.view.KeyEvent.ACTION_DOWN && ev.getRepeatCount() == 0 && (code == android.view.KeyEvent.KEYCODE_BUTTON_A
+                            || code == android.view.KeyEvent.KEYCODE_DPAD_CENTER || code == android.view.KeyEvent.KEYCODE_ENTER)) flash.accept("A");   // the footer's A OK answers; the click goes on
                     return shoulders != null && shoulders.onKey(v, code, ev);
                 });
             }
